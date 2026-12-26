@@ -1,8 +1,10 @@
 /* Pression sur les niveaux des coupes et des profils verticaux.
 
    Tous les affichages en pression (profil, contours, couleurs, limites de
-   l'axe) utilisent les valeurs calculees ici par vcoord.c, donc par vgrid. */
+   l'axe) utilisent les valeurs preparees ici. Elles sont calculees par vcoord.c,
+   donc par vgrid, ou lues dans PX pour les coordonnees de hauteur (21xxx). */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <xinit.h>
@@ -16,7 +18,9 @@ struct _PresCoupe
   int code;             /* VC_OK, ou la raison pour laquelle la pression n'est pas disponible */
   int nk;
   int *ip1s;            /* Dans le meme ordre que coupe.niveauxCoupe */
-  float *p0, *p0ls;     /* hPa, sur la grille d'affichage ; p0ls peut etre NULL */
+  float *p0, *p0ls;     /* hPa, sur la grille d'affichage ; NULL si absent */
+  float *px;            /* PX (hPa) sur la grille d'affichage, nk niveaux ; NULL avec vgrid */
+  int nbAbsents;        /* Niveaux sans PX */
   float presMin, presMax;
   _VCoord vc;
 };
@@ -30,48 +34,96 @@ void CoupePresLiberer(_Champ *champ)
   free(pc->ip1s);
   free(pc->p0);
   free(pc->p0ls);
+  free(pc->px);
   free(pc);
   champ->coupe.pression = NULL;
 }
 
-/* Interpole les champs de reference a la grille d'affichage. Leur propre grille
-   est utilisee : elle peut etre differente de celle du champ (UU, VV). */
+/* Interpole un champ a la grille d'affichage. Sa propre grille est utilisee :
+   elle peut etre differente de celle du champ affiche (UU, VV). */
+static int Interpoler(_Champ *champ, int cle, float *fld, float *sortie)
+{
+  int gdin, gdout, ancienGdin;
+  _Champ src;
+
+  memset(&src, 0, sizeof(src));
+  src.cle = cle;
+  src.iun = champ->iun;
+  FldMgrGetFstPrm(&src);
+
+  ancienGdin = c_ezgetgdin();
+  gdout = c_ezgetgdout();
+  gdin = c_ezqkdef(src.src.ni, src.src.nj, src.src.grtyp, src.src.ig1, src.src.ig2, src.src.ig3, src.src.ig4, champ->iun);
+  if (gdin < 0) return VC_ERREUR_LECTURE;
+
+  c_ezdefset(gdout, gdin);
+  c_ezsint(sortie, fld);
+  if (ancienGdin >= 0) c_ezdefset(gdout, ancienGdin);
+  return VC_OK;
+}
+
 static int InterpolerRef(_Champ *champ, struct _PresCoupe *pc)
 {
-  int code, cle, ni, nj, gdin, gdout, ancienGdin;
+  int code, cle, ni, nj;
   size_t npts = (size_t)champ->dst.ni * champ->dst.nj;
   float *p0 = NULL, *p0ls = NULL;
-  _Champ ref;
 
   code = VCoordLireRef(&pc->vc, champ->iun, champ->datev, champ->etiket, champ->ip2, champ->ip3, champ->typvar,
                        &p0, &p0ls, &ni, &nj, &cle);
   if (code != VC_OK) return code;
 
-  memset(&ref, 0, sizeof(ref));
-  ref.cle = cle;
-  ref.iun = champ->iun;
-  FldMgrGetFstPrm(&ref);
-
   pc->p0 = (float *) malloc(npts * sizeof(float));
   if (p0ls != NULL) pc->p0ls = (float *) malloc(npts * sizeof(float));
-  ancienGdin = c_ezgetgdin();
-  gdout = c_ezgetgdout();
-  gdin = c_ezqkdef(ni, nj, ref.src.grtyp, ref.src.ig1, ref.src.ig2, ref.src.ig3, ref.src.ig4, champ->iun);
+  if (pc->p0 == NULL || (p0ls != NULL && pc->p0ls == NULL)) code = VC_ERREUR_LECTURE;
 
-  if (pc->p0 == NULL || (p0ls != NULL && pc->p0ls == NULL) || gdin < 0)
-    {
-    code = VC_ERREUR_LECTURE;
-    }
-  else
-    {
-    c_ezdefset(gdout, gdin);
-    c_ezsint(pc->p0, p0);
-    if (p0ls != NULL) c_ezsint(pc->p0ls, p0ls);
-    if (ancienGdin >= 0) c_ezdefset(gdout, ancienGdin);
-    }
+  /* P0LS est sur la meme grille que P0. */
+  if (code == VC_OK) code = Interpoler(champ, cle, p0, pc->p0);
+  if (code == VC_OK && p0ls != NULL) code = Interpoler(champ, cle, p0ls, pc->p0ls);
 
   free(p0);
   free(p0ls);
+  return code;
+}
+
+/* Coordonnees de hauteur : la pression n'est pas calculable, mais le modele peut
+   l'avoir ecrite dans PX. Il la faut pour tous les niveaux du champ. */
+static int PreparerPX(_Champ *champ, struct _PresCoupe *pc)
+{
+  int code, k, ni, nj, un = 1;
+  int npts = champ->dst.ni * champ->dst.nj;
+  int *cles;
+  float pmin, pmax, *px;
+
+  cles = (int *) malloc(pc->nk * sizeof(int));
+  if (cles == NULL) return VC_ERREUR_LECTURE;
+
+  code = VCoordChercherPX(champ->iun, champ->datev, champ->etiket, champ->ip2, champ->ip3, champ->typvar,
+                          pc->nk, pc->ip1s, cles, &pc->nbAbsents);
+  if (code == VC_OK)
+    {
+    pc->px = (float *) malloc((size_t)npts * pc->nk * sizeof(float));
+    if (pc->px == NULL) code = VC_ERREUR_LECTURE;
+    }
+
+  for (k=0; k < pc->nk && code == VC_OK; k++)
+    {
+    code = VCoordLireChamp(cles[k], &px, &ni, &nj);
+    if (code != VC_OK) break;
+    code = Interpoler(champ, cles[k], px, &pc->px[(size_t)k*npts]);
+    free(px);
+
+    f77name(aminmax)(&pmin, &pmax, &pc->px[(size_t)k*npts], &npts, &un);
+    if (k == 0 || pmin < pc->presMin) pc->presMin = pmin;
+    if (k == 0 || pmax > pc->presMax) pc->presMax = pmax;
+    }
+  free(cles);
+  if (code != VC_OK) return code;
+
+  /* P0 ne sert qu'au relief : on s'en passe s'il est absent. */
+  strcpy(pc->vc.ref, "P0  ");
+  code = InterpolerRef(champ, pc);
+  if (code == VC_REF_ABSENTE) return VC_OK;
+  if (code == VC_OK) f77name(aminmax)(&pmin, &pc->presMax, pc->p0, &npts, &un);
   return code;
 }
 
@@ -82,20 +134,9 @@ static int Preparer(_Champ *champ, struct _PresCoupe *pc)
   float bidon, *sommet;
   _Champ niveau;
 
-  code = VCoordLire(&pc->vc, champ->iun, champ->coordonneeVerticale, champ->src.grtyp[0], champ->src.ig1, champ->src.ig2);
-  if (code != VC_OK) return code;
-
-  code = InterpolerRef(champ, pc);
-  if (code != VC_OK) return code;
-
   pc->nk = champ->coupe.nbNiveauxCoupe;
   pc->ip1s = (int *) malloc(pc->nk * sizeof(int));
-  sommet = (float *) malloc((size_t)npts * sizeof(float));
-  if (pc->ip1s == NULL || sommet == NULL)
-    {
-    free(sommet);
-    return VC_ERREUR_LECTURE;
-    }
+  if (pc->ip1s == NULL) return VC_ERREUR_LECTURE;
 
   for (i=0; i < pc->nk; i++)
     {
@@ -105,6 +146,17 @@ static int Preparer(_Champ *champ, struct _PresCoupe *pc)
     FldMgrGetFstPrm(&niveau);
     pc->ip1s[i] = niveau.ip1;
     }
+
+  if (champ->coordonneeVerticale == HYBRIDE_HAUTEUR) return PreparerPX(champ, pc);
+
+  code = VCoordLire(&pc->vc, champ->iun, champ->coordonneeVerticale, champ->src.grtyp[0], champ->src.ig1, champ->src.ig2);
+  if (code != VC_OK) return code;
+
+  code = InterpolerRef(champ, pc);
+  if (code != VC_OK) return code;
+
+  sommet = (float *) malloc((size_t)npts * sizeof(float));
+  if (sommet == NULL) return VC_ERREUR_LECTURE;
 
   /* Un seul point suffit pour verifier que tous les niveaux sont connus. L'axe
      va ensuite du sommet le plus haut a la plus grande pression a la surface. */
@@ -125,12 +177,27 @@ static int Preparer(_Champ *champ, struct _PresCoupe *pc)
   return code;
 }
 
+/* Vrai si le champ doit etre affiche en pression plutot que selon ses niveaux */
+int CoupePresActive(_Champ *champ)
+{
+  if (GetSelectedVertCoord() != PRES_VCOORD) return 0;
+  return champ->coordonneeVerticale == SIGMA || champ->coordonneeVerticale == HYBRIDE
+      || champ->coordonneeVerticale == HYBRIDE_HAUTEUR;
+}
+
+/* Faux si le fichier ne permet pas de tracer le relief (P0 absent) */
+int CoupePresReliefConnu(_Champ *champ)
+{
+  return champ->coupe.pression != NULL && champ->coupe.pression->p0 != NULL;
+}
+
 /* Prepare le calcul pour tous les champs de la coupe. S'il est impossible,
    avertit l'usager et revient a la coordonnee native. */
 void CoupePresVerifier()
 {
   int n, code = VC_OK, avertir = 0;
   int lng = c_getulng();
+  char message[512];
   _Champ *champ;
 
   if (GetSelectedVertCoord() != PRES_VCOORD || CoupeMgrGetDimensionCoupe() != ZP) return;
@@ -164,7 +231,16 @@ void CoupePresVerifier()
   if (code != VC_OK)
     {
     PcpForcerCoordNative();
-    MessageAvertissement(VCoordMessage(code, lng), AVERTISSEMENT);
+    if (code == VC_PX_ABSENT)
+      {
+      snprintf(message, sizeof(message), VCoordMessage(code, lng), champ->coupe.pression->nbAbsents,
+               champ->coupe.pression->nk, champ->nomvar);
+      }
+    else
+      {
+      snprintf(message, sizeof(message), "%s", VCoordMessage(code, lng));
+      }
+    MessageAvertissement(message, AVERTISSEMENT);
     }
   else if (avertir)
     {
@@ -174,12 +250,12 @@ void CoupePresVerifier()
 
 /* Pressions le long de la coupe, dans l'ordre de coupe.niveauxCoupe :
    pres[k*niCoupe + i]. La pression a la surface est mise dans p0Coupe[niCoupe]
-   s'il n'est pas NULL. Le resultat doit etre libere par l'appelant ; NULL si la
+   s'il n'est pas NULL ; sans P0, c'est celle du niveau le plus bas. Le resultat doit etre libere par l'appelant ; NULL si la
    pression n'est pas disponible. */
 float *CoupePresCalculer(_Champ *champ, float *p0Coupe)
 {
   struct _PresCoupe *pc = champ->coupe.pression;
-  int ni = champ->coupe.niCoupe, un = 1;
+  int i, k, ni = champ->coupe.niCoupe, un = 1;
   float *p0, *p0ls, *pres;
 
   if (pc == NULL || pc->code != VC_OK) return NULL;
@@ -194,21 +270,37 @@ float *CoupePresCalculer(_Champ *champ, float *p0Coupe)
     }
 
   p0ls = p0 + ni;
-  f77name(ez_rgdint_1_nw)(p0, champ->coupe.x, champ->coupe.y, &ni, pc->p0, &champ->dst.ni, &un, &champ->dst.nj);
+  if (pc->p0 != NULL)
+    {
+    f77name(ez_rgdint_1_nw)(p0, champ->coupe.x, champ->coupe.y, &ni, pc->p0, &champ->dst.ni, &un, &champ->dst.nj);
+    }
   if (pc->p0ls != NULL)
     {
     f77name(ez_rgdint_1_nw)(p0ls, champ->coupe.x, champ->coupe.y, &ni, pc->p0ls, &champ->dst.ni, &un, &champ->dst.nj);
     }
 
-  if (VCoordPressions(&pc->vc, ni, pc->nk, pc->ip1s, p0, pc->p0ls != NULL ? p0ls : NULL, pres) != VC_OK)
+  if (pc->px != NULL)
+    {
+    for (k=0; k < pc->nk; k++)
+      {
+      f77name(ez_rgdint_1_nw)(&pres[(size_t)k*ni], champ->coupe.x, champ->coupe.y, &ni,
+                              &pc->px[(size_t)k*champ->dst.ni*champ->dst.nj], &champ->dst.ni, &un, &champ->dst.nj);
+      }
+    if (pc->p0 == NULL)
+      {
+      for (i=0; i < ni; i++)
+        {
+        p0[i] = pres[i] > pres[(size_t)(pc->nk-1)*ni + i] ? pres[i] : pres[(size_t)(pc->nk-1)*ni + i];
+        }
+      }
+    }
+  else if (VCoordPressions(&pc->vc, ni, pc->nk, pc->ip1s, p0, pc->p0ls != NULL ? p0ls : NULL, pres) != VC_OK)
     {
     free(pres);
     pres = NULL;
     }
-  else if (p0Coupe != NULL)
-    {
-    memcpy(p0Coupe, p0, ni * sizeof(float));
-    }
+
+  if (pres != NULL && p0Coupe != NULL) memcpy(p0Coupe, p0, ni * sizeof(float));
   free(p0);
   return pres;
 }

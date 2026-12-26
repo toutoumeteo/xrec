@@ -989,7 +989,7 @@ void AfficherAxeY(_Champ champ)
       
       c_wglfsz(14);
       c_wglfsz(AttrMgrGetFontSizeLegend());
-      if (champ.coordonneeVerticale == SIGMA || champ.coordonneeVerticale == HYBRIDE)
+      if (champ.coordonneeVerticale == SIGMA || champ.coordonneeVerticale == HYBRIDE || CoupePresActive(&champ))
         {
         switch (selectedVertCoord)
           {

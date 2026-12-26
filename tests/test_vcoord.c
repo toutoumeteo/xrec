@@ -11,6 +11,10 @@
    test_vcoord <fichier> grille <kind>
        Verifie l'avertissement quand le !! n'est pas celui de la grille.
 
+   test_vcoord <fichier> hauteur <nomvar> <nb de PX absents attendu> [nb de PX a effacer]
+       Coordonnees 21xxx : cherche PX pour tous les niveaux de nomvar, apres en
+       avoir efface au besoin, et verifie son usage comme matrice de pression.
+
    <fichier> est relatif a $ECCI_DATA_DIR/vgrid/b_6.5/data. Retourne 77 (test
    saute) si les donnees ne sont pas disponibles. */
 
@@ -181,6 +185,49 @@ static int TestPixels(float *pres, int npts, int nk)
   return statut;
 }
 
+static int TestHauteur(int iun, char *nomvar, int attendus, int aEffacer)
+{
+  int cles[MAX_CLES], clesPX[MAX_CLES], ip1s[MAX_CLES], nk, k, ni, nj, npts = 0, absents, code, statut = 0;
+  float *px = NULL, *niveau;
+  _Prm p, q;
+
+  nk = Chercher(iun, nomvar, 21, cles);
+  if (nk == 0) return 1;
+  for (k=0; k < nk; k++)
+    {
+    LirePrm(cles[k], &p);
+    ip1s[k] = p.ip1;
+    }
+
+  if (aEffacer > 0)
+    {
+    VCoordChercherPX(iun, p.datev, p.etiket, p.ip2, p.ip3, p.typvar, nk, ip1s, clesPX, &absents);
+    for (k=0; k < aEffacer; k++) c_fsteff(clesPX[k]);
+    }
+
+  code = VCoordChercherPX(iun, p.datev, p.etiket, p.ip2, p.ip3, p.typvar, nk, ip1s, clesPX, &absents);
+  printf("%s : PX absent pour %d des %d niveaux (attendu %d), code %d\n", nomvar, absents, nk, attendus, code);
+  if (absents != attendus || code != (attendus ? VC_PX_ABSENT : VC_OK)) return 1;
+  if (code != VC_OK) return 0;
+
+  for (k=0; k < nk; k++)
+    {
+    LirePrm(clesPX[k], &q);
+    if (q.ip1 != ip1s[k]) statut = 1;
+    if (VCoordLireChamp(clesPX[k], &niveau, &ni, &nj) != VC_OK) return 1;
+    if (px == NULL)
+      {
+      npts = ni*nj;
+      px = (float *) malloc((size_t)npts * nk * sizeof(float));
+      }
+    memcpy(&px[(size_t)k*npts], niveau, npts * sizeof(float));
+    free(niveau);
+    }
+  if (TestPixels(px, npts, nk) != 0) statut = 1;
+  free(px);
+  return statut;
+}
+
 static int TestPX(int iun, int kind)
 {
   static char *vars[] = {"TT", "UU"};
@@ -275,6 +322,11 @@ int main(int argc, char **argv)
   statut = 1;
   if (system(commande) == 0 && c_fnom(&iun, copie, "RND+OLD+R/W", 0) >= 0 && c_fstouv(iun, "RND") >= 0)
     {
+    if (strcmp(argv[2], "hauteur") == 0)
+      {
+      statut = TestHauteur(iun, argv[3], attendu, argc > 5 ? atoi(argv[5]) : 0);
+      goto fin;
+      }
     for (i=5; i < argc; i++)
       {
       n = Chercher(iun, argv[i], -1, cles);

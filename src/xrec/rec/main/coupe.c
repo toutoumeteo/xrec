@@ -198,14 +198,12 @@ void AfficherProfilCoupe(float xx, float yy)
    float *pres;
    int n, nbChampsActifs;
    int zero = 0;
-   int selectedVertCoord;
    int lng,op,trace;
    int largeurFenetre, hauteurFenetre;
 
    lng = c_getulng();
    nbChampsActifs = FldMgrGetNbChampsActifs();
    valeurs = (float **) malloc(nbChampsActifs*sizeof(float *));
-   selectedVertCoord = GetSelectedVertCoord();
 
    FldMgrGetChamp(&champ, 0);
    if (champ->natureTensorielle == VECTEUR)
@@ -248,7 +246,7 @@ void AfficherProfilCoupe(float xx, float yy)
 
    sprintf(titrex, "$");
    sprintf(titrey, "$");
-   if ((champ->coordonneeVerticale == SIGMA || champ->coordonneeVerticale == HYBRIDE) && selectedVertCoord == PRES_VCOORD)
+   if (CoupePresActive(champ))
     {
     f77name(setprof1)(&champ->coupe.niveauPresMin, &champ->coupe.niveauPresMax,&echelle,titrex,titrey, (F2Cl) 0,(F2Cl) 0);
     }
@@ -268,7 +266,7 @@ void AfficherProfilCoupe(float xx, float yy)
       FldMgrGetChamp(&champ, i);
       }
 
-/*   if ((champ->coordonneeVerticale == SIGMA || champ->coordonneeVerticale == HYBRIDE) && selectedVertCoord == PRES_VCOORD)
+/*   if (CoupePresActive(champ))
     {
      niveauxCoupePres = 
      f77name(xezxy)(champ->coupe.fld2d, champ->coupe.niveauxCoupePres, &zero, titre, 0);
@@ -310,7 +308,7 @@ void AfficherProfilCoupe(float xx, float yy)
         trace = (op == NO_OP || 0 == n%2);
         if (trace)
           {
-          if ((champ->coordonneeVerticale == SIGMA || champ->coordonneeVerticale == HYBRIDE) && selectedVertCoord == PRES_VCOORD)
+          if (CoupePresActive(champ))
             {
             pres = CoupePresCalculer(champ, NULL);
             if (pres != NULL)
@@ -761,7 +759,7 @@ void CoupeMgrSetMinMaxCoupe()
         {
         case AUTO_LEVELS:
         FldMgrGetChamp(&champ, 0);        
-        switch (champ->coordonneeVerticale)
+        switch (CoupePresActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
           {
           case SIGMA:
           case HYBRIDE:
@@ -918,7 +916,7 @@ void CoupeMgrSetUVWMinMax()
    switch (calculMinMax_X)
       {
       case AUTO_PROFIL:
-      switch (champ->coordonneeVerticale)
+      switch (CoupePresActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
         {
         case SIGMA:
         case HYBRIDE:
@@ -988,7 +986,7 @@ void CoupeMgrSetUVWMinMax()
     break;
     
     case AUTO_GRILLES:
-    switch (champ->coordonneeVerticale)
+    switch (CoupePresActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
       {
       case SIGMA:
       case HYBRIDE:

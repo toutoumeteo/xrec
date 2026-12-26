@@ -70,7 +70,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
    float valMin, valMax;
    float uutanmin,uutanmax,uvwmin,uvwmax,uumin,uumax,vvmin,vvmax,wwmin,wwmax,nivmin,nivmax;
    float *niveaux=NULL;
-   int i,op;
+   int i,op,inverser;
    float *localfld=NULL;
    _Champ *champ=NULL;
    int selectedVertCoord;
@@ -156,7 +156,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
        valMax /= champ->facteur;
        }
 
-   if ((champ->coordonneeVerticale == SIGMA || champ->coordonneeVerticale == HYBRIDE) && selectedVertCoord == PRES_VCOORD)
+   if (CoupePresActive(champ))
       {
       p0Coupe = (float *) malloc(champ->coupe.niCoupe * sizeof(float));
       z = CoupePresCalculer(champ, p0Coupe);
@@ -170,14 +170,15 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
       }
 
    sensEchelle = CoupeMgrGetSensEchelle();
-   if (sensEchelle == CROISSANTE)
-      {
-      niveaux = (float *) malloc( champ->coupe.nbNiveauxCoupe *sizeof(float));
-      for (i=0; i < champ->coupe.nbNiveauxCoupe; i++)
-        {
-        niveaux[i] = champ->coupe.niveauxCoupe[champ->coupe.nbNiveauxCoupe-i-1];
-        }
 
+   /* Le premier niveau doit etre au bas de la fenetre (voir DefinirFenetreGrille).
+      Les niveaux sont ranges du plus grand au plus petit : en pression, le
+      premier est la surface, sauf pour les hauteurs ou c'est le sommet. */
+   inverser = (sensEchelle == CROISSANTE);
+   if (CoupePresActive(champ) && champ->coordonneeVerticale == HYBRIDE_HAUTEUR) inverser = !inverser;
+
+   if (inverser)
+      {
       if (champ->natureTensorielle == SCALAIRE)
         {
         f77name(permut)(localfld, &champ->coupe.niCoupe, &champ->coupe.njCoupe);
@@ -191,8 +192,18 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
         f77name(permut)(ww , &champ->coupe.niCoupe, &champ->coupe.njCoupe);
         f77name(permut)(uvw, &champ->coupe.niCoupe, &champ->coupe.njCoupe);
         }
+      if (z != NULL) f77name(permut)(z, &champ->coupe.niCoupe, &champ->coupe.njCoupe);
+      }
 
-      switch (champ->coordonneeVerticale)
+   if (sensEchelle == CROISSANTE)
+      {
+      niveaux = (float *) malloc( champ->coupe.nbNiveauxCoupe *sizeof(float));
+      for (i=0; i < champ->coupe.nbNiveauxCoupe; i++)
+        {
+        niveaux[i] = champ->coupe.niveauxCoupe[champ->coupe.nbNiveauxCoupe-i-1];
+        }
+
+      switch (CoupePresActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
         {
         case SIGMA:
         case HYBRIDE:
@@ -204,7 +215,6 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
           break;
 
           case PRES_VCOORD:
-          f77name(permut)(z, &champ->coupe.niCoupe, &champ->coupe.njCoupe);
           c_wglssp(xdebut, ydebut, xfin, yfin, viewp.vi1, viewp.vj1, viewp.vi2, viewp.vj2, transformationFenetre);
           c_xsetxy(5, NULL, champ->coupe.niCoupe, z, champ->coupe.njCoupe);
           break;
@@ -219,7 +229,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
       }
    else  /*Echelle decroissante */
       {
-      switch (champ->coordonneeVerticale)
+      switch (CoupePresActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
         {
         case SIGMA:
         case HYBRIDE:
@@ -316,7 +326,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
       c_wglrfi(0, 0, largeurFenetre, hauteurFenetre);
       c_wglssp(xdebut, ydebut, xfin, yfin, idebut, jdebut, ifin, jfin, transformationFenetre);
 
-      if ((champ->coordonneeVerticale == SIGMA || champ->coordonneeVerticale == HYBRIDE) && selectedVertCoord == PRES_VCOORD)
+      if (CoupePresActive(champ))
         {
         x = (float *) malloc(largeur*hauteur*sizeof(float));
         y = (float *) malloc(largeur*hauteur*sizeof(float));
@@ -501,7 +511,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
    TracerLigne(xd, yd, xf, yd);
 
    AfficherPerimetreFenetre();
-   if (sensEchelle == CROISSANTE)
+   if (inverser)
       {
       if (champ->natureTensorielle == SCALAIRE)
         {
@@ -808,6 +818,34 @@ void AfficherSerie(int indChamp, float *fld, float *uut, float *uun, float *ww, 
 ******************************************************************************
 **/
 
+/* Trace le relief d'une coupe en pression, de P0 au bas de l'axe. Sans P0, efface
+   ce qui est sous le niveau le plus bas plutot que d'y suggerer un relief. */
+static void AfficherTopoPression(_Champ *champ)
+{
+    int i;
+    float poly[5][2], bas = champ->coupe.niveauPresMax;
+    float *p0 = (float *) malloc(champ->coupe.niCoupe * sizeof(float));
+    float *pres = NULL;
+
+    if (p0 != NULL) pres = CoupePresCalculer(champ, p0);
+    if (pres != NULL)
+        {
+        c_wglsetw(fenetreCoupe);
+        c_wglcol(CoupePresReliefConnu(champ) ? xc.attributs[TOPOG].indCouleurFore : xc.attributs[0].indCouleurBack);
+        for (i=0; i < champ->coupe.niCoupe - 1; i++)
+            {
+            poly[0][0] = (float) (i+1);  poly[0][1] = bas;
+            poly[1][0] = (float) (i+2);  poly[1][1] = bas;
+            poly[2][0] = (float) (i+2);  poly[2][1] = p0[i+1];
+            poly[3][0] = (float) (i+1);  poly[3][1] = p0[i];
+            poly[4][0] = (float) (i+1);  poly[4][1] = bas;
+            c_wglpfx(5,poly);
+            }
+        }
+    free(pres);
+    free(p0);
+}
+
 void AfficherTopo()
 {
    _Champ *champ;
@@ -821,6 +859,12 @@ void AfficherTopo()
 
     valtoggle = CoupeMgrGetToggleTopo();
     selectedVertCoord = GetSelectedVertCoord();
+
+    if (CoupePresActive(champ))
+      {
+      AfficherTopoPression(champ);
+      return;
+      }
 
     if (!valtoggle && selectedVertCoord != PRES_VCOORD)
          return;
@@ -858,16 +902,7 @@ void AfficherTopo()
 
       case SIGMA:
       case HYBRIDE:
-      switch (selectedVertCoord)
-        {
-        case PRES_VCOORD:
-        startpt =  champ->coupe.niveauPresMax;
-        break;
-
-        default:
-        startpt =  champ->coupe.niveauMax;
-        break;
-        }
+      startpt =  champ->coupe.niveauMax;
       break;
 
       default:

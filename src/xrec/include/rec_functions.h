@@ -629,6 +629,8 @@ int  compact_mask(unsigned int *dest, int *src, int npts);
 void courbe(float x[], float y[], int npts, float xmin, float xmax, float ymin, float ymax, float *intX, float *intY, int nbIntX, int nbIntY, int axeXRenverse, int axeYRenverse, int i1, int j1, int i2, int j2);
 void CoupePresLiberer(_Champ *champ);
 void CoupePresVerifier();
+int CoupePresActive(_Champ *champ);
+int CoupePresReliefConnu(_Champ *champ);
 float *CoupePresCalculer(_Champ *champ, float *p0Coupe);
 void PcpForcerCoordNative();
 void draw_logo(int idebut, int jdebut, int width, int height, char bits[], int fore);

@@ -18,6 +18,7 @@
 #define VC_NIVEAU_INCONNU       5  /* ip1 absent du descripteur */
 #define VC_ERREUR_LECTURE       6  /* Lecture ou allocation impossible */
 #define VC_AVERT_GRILLE         7  /* Avertissement seulement : voir grilleDifferente */
+#define VC_PX_ABSENT            8  /* PX absent pour au moins un niveau */
 
 typedef struct
 {
@@ -40,6 +41,14 @@ int  VCoordLireRef(_VCoord *vc, int iun, int datev, char *etiket, int ip2, int i
 
 /* pres[k*npts + i] : pression (hPa) au point i, pour le niveau ip1s[k]. */
 int  VCoordPressions(_VCoord *vc, int npts, int nk, int *ip1s, float *p0, float *p0ls, float *pres);
+
+/* Cherche l'enregistrement PX de chaque niveau, avec les memes attributs que le
+   champ. Retourne VC_PX_ABSENT s'il en manque ; nbAbsents donne combien. */
+int  VCoordChercherPX(int iun, int datev, char *etiket, int ip2, int ip3, char *typvar,
+                      int nk, int *ip1s, int *cles, int *nbAbsents);
+
+/* Lit en 32 bits l'enregistrement "cle". *fld est alloue ici. */
+int  VCoordLireChamp(int cle, float **fld, int *ni, int *nj);
 
 /* Position verticale, en indices de niveaux (1 a nk), de chaque pixel d'une coupe
    en pression. x et y ont largeur*hauteur valeurs ; les axes vont de xdeb a xfin

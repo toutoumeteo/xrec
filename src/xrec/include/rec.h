@@ -49,6 +49,7 @@
 #define METRES_AGL               4
 #define HYBRIDE                  5
 #define THETA                    6
+#define HYBRIDE_HAUTEUR         21
 
 #define NATIVE_VCOORD 0
 #define PRES_VCOORD   1

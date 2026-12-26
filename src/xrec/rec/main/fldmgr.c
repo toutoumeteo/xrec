@@ -2450,6 +2450,7 @@ int FldMgrPreparerTopo()
   for (n=0; n < nbChampsActifs; n++)
     {
     FldMgrGetChamp(&champ,n);
+    if (CoupePresActive(champ)) continue;   /* Voir AfficherTopoPression */
     FldMgrGetFstPrm(champ);
     ier = GetSurfacePressure(champ);
 

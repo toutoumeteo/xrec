@@ -19,6 +19,18 @@ endforeach()
 
 ajouter_test(autre_grille dm_5005_from_model_run grille 5)
 
+# PX, pour les coordonnees de hauteur :  fichier  hauteur  nomvar  absents attendus  a effacer
+foreach(type NON_SLEVE SLEVE)
+   foreach(nomvar TT UU GZ)
+      ajouter_test(21001_${type}_${nomvar} dm_21001_from_model_run_${type} hauteur ${nomvar} 0)
+   endforeach()
+   foreach(nomvar TT UU)
+      ajouter_test(21002_${type}_${nomvar} dm_21002_from_model_run_${type} hauteur ${nomvar} 0)
+   endforeach()
+   ajouter_test(21002_${type}_GZ dm_21002_from_model_run_${type} hauteur GZ 79)
+endforeach()
+ajouter_test(21001_un_PX_oublie dm_21001_from_model_run_NON_SLEVE hauteur TT 1 1)
+
 # Fichiers partiels :  fichier  partiel  kind  code (voir vcoord.h)  nomvar oublies
 ajouter_test(sigma_sans_descripteur dm_1001_from_model_run partiel 1 2)
 ajouter_test(1002_sans_PT_HY        dm_1002_from_model_run partiel 1 2 PT HY)

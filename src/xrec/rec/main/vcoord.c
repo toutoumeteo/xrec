@@ -39,7 +39,15 @@ static char *messages[][2] = {
   {"Attention : le descripteur vertical (!!) du fichier\nn'est pas associe a la grille de ce champ.\n\n"
    "La pression est calculee avec ce descripteur.\nVerifiez que c'est le bon.",
    "Warning: the vertical descriptor (!!) in the file\nis not linked to the grid of this field.\n\n"
-   "Pressure is computed with this descriptor.\nPlease check that it is the right one."}
+   "Pressure is computed with this descriptor.\nPlease check that it is the right one."},
+
+  /* Avec le nombre de niveaux sans PX, le nombre de niveaux et le nom du champ */
+  {"Impossible d'afficher en pression :\nPX est absent pour %d des %d niveaux de %s.\n\n"
+   "Avec cette coordonnee de hauteur, la pression\nest lue dans le champ PX. Si vous avez cree un\n"
+   "fichier partiel, assurez-vous d'y avoir inclus PX.",
+   "Cannot display in pressure:\nPX is missing for %d of the %d levels of %s.\n\n"
+   "With this height coordinate, pressure is read\nfrom the PX field. If you created a partial\n"
+   "file, make sure it includes PX."}
 };
 
 char *VCoordMessage(int code, int langue)
@@ -131,15 +139,15 @@ int VCoordLire(_VCoord *vc, int iun, int kind, char grtyp, int ig1, int ig2)
   return code;
 }
 
-static int LireChamp(int iun, int datev, char *etiket, int ip2, int ip3, char *typvar, char *nomvar,
-                     float **fld, int *ni, int *nj, int *cleFld, int codeAbsent)
+int VCoordLireChamp(int cle, float **fld, int *ni, int *nj)
 {
-  int cle, nk, reduction, ier;
+  int nk, reduction, ier, bidon;
+  char typvar[3] = "  ", nomvar[5] = "    ", etiket[13] = "            ", grtyp[2] = " ";
 
   *fld = NULL;
-  cle = c_fstinf(iun, ni, nj, &nk, datev, etiket, -1, ip2, ip3, typvar, nomvar);
-  if (cle < 0) return codeAbsent;
-  *cleFld = cle;
+  if (c_fstprm(cle, &bidon, &bidon, &bidon, ni, nj, &nk, &bidon, &bidon, &bidon, &bidon, &bidon,
+               typvar, nomvar, etiket, grtyp, &bidon, &bidon, &bidon, &bidon,
+               &bidon, &bidon, &bidon, &bidon, &bidon, &bidon, &bidon) < 0) return VC_ERREUR_LECTURE;
 
   *fld = (float *) malloc((size_t)*ni * *nj * nk * sizeof(float));
   if (*fld == NULL) return VC_ERREUR_LECTURE;
@@ -154,6 +162,32 @@ static int LireChamp(int iun, int datev, char *etiket, int ip2, int ip3, char *t
     return VC_ERREUR_LECTURE;
     }
   return VC_OK;
+}
+
+static int LireChamp(int iun, int datev, char *etiket, int ip2, int ip3, char *typvar, char *nomvar,
+                     float **fld, int *ni, int *nj, int *cleFld, int codeAbsent)
+{
+  int cle, nk;
+
+  *fld = NULL;
+  cle = c_fstinf(iun, ni, nj, &nk, datev, etiket, -1, ip2, ip3, typvar, nomvar);
+  if (cle < 0) return codeAbsent;
+  *cleFld = cle;
+  return VCoordLireChamp(cle, fld, ni, nj);
+}
+
+int VCoordChercherPX(int iun, int datev, char *etiket, int ip2, int ip3, char *typvar,
+                     int nk, int *ip1s, int *cles, int *nbAbsents)
+{
+  int k, ni, nj, nkpx;
+
+  *nbAbsents = 0;
+  for (k=0; k < nk; k++)
+    {
+    cles[k] = c_fstinf(iun, &ni, &nj, &nkpx, datev, etiket, ip1s[k], ip2, ip3, typvar, "PX");
+    if (cles[k] < 0) (*nbAbsents)++;
+    }
+  return *nbAbsents == 0 ? VC_OK : VC_PX_ABSENT;
 }
 
 int VCoordLireRef(_VCoord *vc, int iun, int datev, char *etiket, int ip2, int ip3, char *typvar,
