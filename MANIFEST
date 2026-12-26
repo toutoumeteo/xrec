@@ -16,3 +16,4 @@ URL        : https://github.com/ECCC-ASTD-MRD/xrec
 #    ~           : Optional
 
 rmn  >= 20.0.0
+vgrid >= 6.9.0

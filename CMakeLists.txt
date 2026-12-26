@@ -45,6 +45,7 @@ if("${CMAKE_INSTALL_PREFIX}" STREQUAL "/usr/local")
 endif()
 
 find_package(rmn ${rmn_REQ_VERSION} COMPONENTS static REQUIRED)
+find_package(vgrid ${vgrid_REQ_VERSION} COMPONENTS static REQUIRED)
   
 add_subdirectory(src/xrec xrec)
 
@@ -61,6 +62,8 @@ add_custom_target(check COMMAND CTEST_OUTPUT_ON_FAILURE=true ${CMAKE_CTEST_COMMA
 add_custom_target(test_execs)
 add_dependencies(check test_execs)
 add_test(NAME test-trames COMMAND ${BASH_COMMAND} ${CMAKE_BINARY_DIR}/xrec/metacode/trames -mc ${CMAKE_SOURCE_DIR}/src/xrec/metacode/metacod)
+
+add_subdirectory(tests)
 
 #----- Packaging
 ec_package_name()    # Define package prefix

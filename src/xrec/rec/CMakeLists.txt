@@ -11,4 +11,4 @@ set_source_files_properties(main/contour.c PROPERTIES COMPILE_FLAGS "$<$<COMPILE
 add_library (rec STATIC ${F_FILES} ${C_FILES})
 add_dependencies(rec ${PROJECT_NAME}_build_info)
 target_include_directories(rec PRIVATE ${CMAKE_SOURCE_DIR}/src/xrec/include)
-target_link_libraries(rec PRIVATE rmn::rmn)
+target_link_libraries(rec PRIVATE vgrid::vgrid rmn::rmn)
