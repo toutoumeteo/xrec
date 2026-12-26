@@ -950,8 +950,27 @@ void AfficherLegendeCoupe2(_Champ champ)
 **/
 
 
+static void GraduerPression(float pres, int niCoupe, int largeurStr, int hauteurStr)
+{
+   int i1, j1;
+   char strNiveau[16];
+
+   c_wglxai(&i1, &j1, 1.0, pres);
+   if (j1 <= (viewp.vj1-10) || j1 >= (viewp.vj2+10)) return;
+
+   sprintf(strNiveau, pres < 1.0 ? "%4.4g" : "%4.0f", pres);
+   c_wglpsi(i1 - largeurStr - 8, j1 - hauteurStr/2, strNiveau, strlen(strNiveau), AttrMgrGetFontSizeLegend(), 0, 0);
+   c_wglmvi(i1,j1);
+   c_wgldri(i1+10, j1);
+   c_wglxai(&i1, &j1, (float)niCoupe, pres);
+   c_wglmvi(i1-10,j1);
+   c_wgldri(i1,j1);
+   }
+
 void AfficherAxeY(_Champ champ)
 {
+   static float mantisses[] = {2.0, 1.0, 0.5};
+   float decade, valMin, valMax, nivMin, nivMax;
    float x1, y1;
    float pres, presMin, presMax;
    int   i, i1, j1;
@@ -1018,25 +1037,25 @@ void AfficherAxeY(_Champ champ)
           presMax = champ.coupe.niveauPresMax;
           AjusterMinMax(&presMin, &presMax, 1.0, 50.0);
           if (presMax > 1000.0) presMax = 1000.0;
-          pres = presMax;
-          while (pres >= presMin)
+          for (pres = presMax; pres >= presMin; pres -= 50.0)
             {
-            sprintf(strNiveaux, "%4.0f", pres);
-            x1 = 1.0;
-            /* y1 = (float)(i+1); */
-            c_wglxai(&i1, &j1, 1.0, pres);
-            
-            if (j1 > (viewp.vj1-10) && j1 < (viewp.vj2+10))
+            GraduerPression(pres, champ.coupe.niCoupe, largeurStr, hauteurStr);
+            }
+
+          /* En echelle logarithmique, les pressions sous 50 hPa occupent une grande
+             partie de l'axe : graduations a 20, 10, 5, 2, 1, 0.5, etc. */
+          if (c_wglgmod() != 1)
+            {
+            CoupeMgrGetLimites(&valMin, &valMax, &nivMin, &nivMax);
+            for (decade = 10.0; decade > 1.0e-5; decade *= 0.1)
               {
-              c_wglpsi(i1 - largeurStr - 8, j1 - hauteurStr/2, strNiveaux, strlen(strNiveaux), AttrMgrGetFontSizeLegend(), 0, 0);
-              c_wglmvi(i1,j1);
-              c_wgldri(i1+10, j1);
-              c_wglxai(&i1, &j1, (float)champ.coupe.niCoupe, pres);
-              c_wglmvi(i1-10,j1);
-              c_wgldri(i1,j1);
+              for (i=0; i < 3; i++)
+                {
+                pres = decade * mantisses[i];
+                if (pres < 50.0 && pres >= nivMin*0.9999) GraduerPression(pres, champ.coupe.niCoupe, largeurStr, hauteurStr);
+                }
               }
-             pres -= 50.0;
-             }
+            }
           break;
           }
         }
