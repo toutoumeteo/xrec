@@ -194,6 +194,7 @@
 #include <rmn/rpnmacros.h>
 #include <rec.h>
 #include <rec_functions.h>
+#include "grille_yy.h"
 #include <wgl.h>
 #include <souris.h>
 #include <math.h>
@@ -1055,6 +1056,7 @@ void PcpNouvelleCoupe(Widget w, XtPointer unused1, XtPointer unused2)
    case MOVE:
    c_wglsetw(fenetreAffichage);
    EnterOverlayMode();
+   YYBornerLigne(&cx1, &cy1, &cx2, &cy2);
    TracerLigne(cx1, cy1, cx2, cy2);
    lastcx1 = cx1; lastcy1 = cy1; lastcx2 = cx2; lastcy2 = cy2;
    RestoreNormalMode();
@@ -1175,6 +1177,7 @@ void PcpScanCoupe(Widget w, XtPointer unused1, XtPointer unused2)
       #ifdef X_WGL
         c_wglcol(CYAN);
       #endif
+        YYBornerLigne(&cx1, &cy1, &cx2, &cy2);
         TracerLigne(cx1, cy1, cx2, cy2);
         RestoreNormalMode();
         
@@ -1294,6 +1297,7 @@ void PcpScanCoupeVert(Widget w, XtPointer unused1, XtPointer unused2)
       EnleverLigneCoupe(lastcx1, lastcy1, lastcx2, lastcy2);
       EnterOverlayMode();
       c_wglcol(CYAN);
+      YYBornerLigne(&cx1, &cy1, &cx2, &cy2);
       TracerLigne(cx1, cy1, cx2, cy2);
       RestoreNormalMode();
    
@@ -1424,6 +1428,7 @@ void PcpScanCoupeHoriz(Widget w, XtPointer unused1, XtPointer unused2)
       EnleverLigneCoupe(lastcx1, lastcy1, lastcx2, lastcy2);
       EnterOverlayMode();
       c_wglcol(CYAN);
+      YYBornerLigne(&cx1, &cy1, &cx2, &cy2);
       TracerLigne(cx1, cy1, cx2, cy2);
       RestoreNormalMode();
    

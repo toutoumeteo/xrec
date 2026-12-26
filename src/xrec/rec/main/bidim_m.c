@@ -22,6 +22,7 @@
 #include <rmn/rpnmacros.h>
 #include <rec.h>
 #include <rec_functions.h>
+#include "grille_yy.h"
 
 extern GeoMapInfoStruct    mapInfo;
 extern _Viewport viewp;
@@ -193,6 +194,9 @@ void AfficherChampBiDimensionnel_m(int indChamp, int nbChampsActifs,float *fld, 
                 xc.attributs[indChamp].indCouleurFore, xc.attributs[indChamp].epaisseur,
                 xc.attributs[indChamp].codeDash, xc.attributs[indChamp].style, lissfac, xc.flagInterrupt);
       }
+
+   SetClipMask();
+   YYDessiner(indChamp);
    
    
    c_wgllwi(1);

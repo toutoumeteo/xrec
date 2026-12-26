@@ -25,6 +25,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "rec_functions.h"
+#include "grille_yy.h"
 
 extern GeoMapInfoStruct     mapInfo;
 
@@ -72,6 +73,12 @@ void gmp_convert(ListePointsStruct *liste, int *nbItems, float pts[], int nbPoin
      }
    
    gdid = c_ezgetgdout();
+
+   if (YYEstYinYang(gdid))
+     {
+     YYConvertirLigne(gdid, &liste[currentItem], lats, lons, npts);
+     return;
+     }
    
    c_gdxyzfll(gdid, x, y, lats, lons, npts);
 

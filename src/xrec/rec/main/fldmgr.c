@@ -25,6 +25,7 @@
 #include <rmn.h>
 #include <rec.h>
 #include <rec_functions.h>
+#include "grille_yy.h"
 #include <stdlib.h>
 #include <math.h>
 #include <float.h>
@@ -1260,7 +1261,7 @@ void FldMgrMessageChargementFichiers(char texte[], int i, int n)
 int FldMgrPreparerCoupe(_Champ *champ, float *rx1, float *ry1, float *rx2, float *ry2)
 {
   int i,j;
-  int i1, j1, i2, j2;
+  int i1, j1, i2, j2, decal;
   float dx,dy;
   float fx1, fx2, fy1, fy2;
   float *vals, *uuvals,*vvvals,*wwvals;
@@ -1290,11 +1291,13 @@ int FldMgrPreparerCoupe(_Champ *champ, float *rx1, float *ry1, float *rx2, float
   recInterpolationLevel = AttrMgrGetInterpolationLevel();
   x1 = (x1 < 1.0) ? 1.0 : (x1 > (float)champ->dst.ni ) ? (float) champ->dst.ni : x1;
   x2 = (x2 < 1.0) ? 1.0 : (x2 > (float)champ->dst.ni ) ? (float) champ->dst.ni : x2;
-  y1 = (y1 < 1.0) ? 1.0 : (y1 > (float)champ->dst.nj ) ? (float) champ->dst.nj : y1;
-  y2 = (y2 < 1.0) ? 1.0 : (y2 > (float)champ->dst.nj ) ? (float) champ->dst.nj : y2;
-
-  i1 = 1; j1 = 1;
-  i2 = champ->dst.ni; j2 = champ->dst.nj;
+  i1 = 1;
+  i2 = champ->dst.ni;
+  /* Sur les deux panneaux d'une grille YY, on n'interpole que dans celui de la ligne */
+  YYRangeesPanneau(champ->dst.grtyp[0], champ->dst.nj, y1, &j1, &j2);
+  decal = (j1 - 1) * champ->dst.ni;
+  y1 = (y1 < (float) j1) ? (float) j1 : (y1 > (float) j2) ? (float) j2 : y1;
+  y2 = (y2 < (float) j1) ? (float) j1 : (y2 > (float) j2) ? (float) j2 : y2;
   champ->coupe.xmin = x1;
   champ->coupe.xmax = x2;
   champ->coupe.ymin = y1;
@@ -1315,21 +1318,21 @@ int FldMgrPreparerCoupe(_Champ *champ, float *rx1, float *ry1, float *rx2, float
          case 0:
          for (i=0; i < champ->coupe.nbNiveauxCoupe; i++)
            {
-           f77name(ez_rgdint_0)(&champ->coupe.fld2d[i],&x1, &y1, &champ->coupe.niCoupe,champ->coupe.fld3d[i], &i2,&j1,&j2);
+           f77name(ez_rgdint_0)(&champ->coupe.fld2d[i],&x1, &y1, &champ->coupe.niCoupe,champ->coupe.fld3d[i]+decal, &i2,&j1,&j2);
            }
          break;
 
          case 1:
          for (i=0; i < champ->coupe.nbNiveauxCoupe; i++)
            {
-           f77name(ez_rgdint_1_nw)(&champ->coupe.fld2d[i],&x1, &y1, &champ->coupe.niCoupe,champ->coupe.fld3d[i], &i2,&j1,&j2);
+           f77name(ez_rgdint_1_nw)(&champ->coupe.fld2d[i],&x1, &y1, &champ->coupe.niCoupe,champ->coupe.fld3d[i]+decal, &i2,&j1,&j2);
            }
          break;
 
          case 3:
          for (i=0; i < champ->coupe.nbNiveauxCoupe; i++)
            {
-           f77name(ez_rgdint_3_nw)(&champ->coupe.fld2d[i],&x1, &y1, &champ->coupe.niCoupe,champ->coupe.fld3d[i], &i2,&j1,&j2);
+           f77name(ez_rgdint_3_nw)(&champ->coupe.fld2d[i],&x1, &y1, &champ->coupe.niCoupe,champ->coupe.fld3d[i]+decal, &i2,&j1,&j2);
            }
          break;
          }
@@ -1341,33 +1344,33 @@ int FldMgrPreparerCoupe(_Champ *champ, float *rx1, float *ry1, float *rx2, float
          case 0:
          for (i=0; i < champ->coupe.nbNiveauxCoupe; i++)
            {
-           f77name(ez_rgdint_0)(&champ->coupe.uu2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_0)(&champ->coupe.vv2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_0)(&champ->coupe.ww2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.ww3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_0)(&champ->coupe.uvwtang2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_0)(&champ->coupe.uvwnorm2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i],&i2,&j1,&j2);
+           f77name(ez_rgdint_0)(&champ->coupe.uu2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_0)(&champ->coupe.vv2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_0)(&champ->coupe.ww2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.ww3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_0)(&champ->coupe.uvwtang2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_0)(&champ->coupe.uvwnorm2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i]+decal,&i2,&j1,&j2);
            }
          break;
 
          case 1:
          for (i=0; i < champ->coupe.nbNiveauxCoupe; i++)
            {
-           f77name(ez_rgdint_1_nw)(&champ->coupe.uu2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_1_nw)(&champ->coupe.vv2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_1_nw)(&champ->coupe.ww2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.ww3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_1_nw)(&champ->coupe.uvwtang2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_1_nw)(&champ->coupe.uvwnorm2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i],&i2,&j1,&j2);
+           f77name(ez_rgdint_1_nw)(&champ->coupe.uu2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_1_nw)(&champ->coupe.vv2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_1_nw)(&champ->coupe.ww2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.ww3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_1_nw)(&champ->coupe.uvwtang2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_1_nw)(&champ->coupe.uvwnorm2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i]+decal,&i2,&j1,&j2);
            }
          break;
 
          case 3:
          for (i=0; i < champ->coupe.nbNiveauxCoupe; i++)
            {
-           f77name(ez_rgdint_3_nw)(&champ->coupe.uu2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_3_nw)(&champ->coupe.vv2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_3_nw)(&champ->coupe.ww2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.ww3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_3_nw)(&champ->coupe.uvwtang2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i],&i2,&j1,&j2);
-           f77name(ez_rgdint_3_nw)(&champ->coupe.uvwnorm2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i],&i2,&j1,&j2);
+           f77name(ez_rgdint_3_nw)(&champ->coupe.uu2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_3_nw)(&champ->coupe.vv2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_3_nw)(&champ->coupe.ww2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.ww3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_3_nw)(&champ->coupe.uvwtang2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.uu3d[i]+decal,&i2,&j1,&j2);
+           f77name(ez_rgdint_3_nw)(&champ->coupe.uvwnorm2d[i],&x1, &y1,&champ->coupe.niCoupe,champ->coupe.vv3d[i]+decal,&i2,&j1,&j2);
            }
          break;
          }
@@ -1408,17 +1411,17 @@ int FldMgrPreparerCoupe(_Champ *champ, float *rx1, float *ry1, float *rx2, float
             {
             case 0:
 /*            fprintf(stderr, "XY-Voisin!\n");*/
-            f77name(ez_rgdint_0)(vals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.fld3d[j],&i2,&j1,&j2);
+            f77name(ez_rgdint_0)(vals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.fld3d[j]+decal,&i2,&j1,&j2);
             break;
 
             case 1:
 /*            fprintf(stderr, "XY-Bilineaire!\n");*/
-            f77name(ez_rgdint_1_nw)(vals,champ->coupe.x,champ->coupe.y,&champ->coupe.niCoupe,champ->coupe.fld3d[j],&i2,&j1,&j2);
+            f77name(ez_rgdint_1_nw)(vals,champ->coupe.x,champ->coupe.y,&champ->coupe.niCoupe,champ->coupe.fld3d[j]+decal,&i2,&j1,&j2);
             break;
 
             case 3:
 /*            fprintf(stderr, "XY-Bicubique!\n");*/
-              f77name(ez_rgdint_3_nw)(vals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe, champ->coupe.fld3d[j], &i2, &j1, &j2);
+              f77name(ez_rgdint_3_nw)(vals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe, champ->coupe.fld3d[j]+decal, &i2, &j1, &j2);
             break;
             }
 
@@ -1441,21 +1444,21 @@ int FldMgrPreparerCoupe(_Champ *champ, float *rx1, float *ry1, float *rx2, float
       switch(recInterpolationLevel)
          {
          case 0:
-         f77name(ez_rgdint_0)(uuvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.uu3d[j],&i2,&j1,&j2);
-         f77name(ez_rgdint_0)(vvvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.vv3d[j],&i2,&j1,&j2);
-         f77name(ez_rgdint_0)(wwvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.ww3d[j],&i2,&j1,&j2);
+         f77name(ez_rgdint_0)(uuvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.uu3d[j]+decal,&i2,&j1,&j2);
+         f77name(ez_rgdint_0)(vvvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.vv3d[j]+decal,&i2,&j1,&j2);
+         f77name(ez_rgdint_0)(wwvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.ww3d[j]+decal,&i2,&j1,&j2);
          break;
 
          case 1:
-         f77name(ez_rgdint_1_nw)(uuvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.uu3d[j],&i2,&j1,&j2);
-         f77name(ez_rgdint_1_nw)(vvvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.vv3d[j],&i2,&j1,&j2);
-         f77name(ez_rgdint_1_nw)(wwvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.ww3d[j],&i2,&j1,&j2);
+         f77name(ez_rgdint_1_nw)(uuvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.uu3d[j]+decal,&i2,&j1,&j2);
+         f77name(ez_rgdint_1_nw)(vvvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.vv3d[j]+decal,&i2,&j1,&j2);
+         f77name(ez_rgdint_1_nw)(wwvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.ww3d[j]+decal,&i2,&j1,&j2);
          break;
 
          case 3:
-         f77name(ez_rgdint_3_nw)(uuvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.uu3d[j],&i2,&j1,&j2);
-         f77name(ez_rgdint_3_nw)(vvvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.vv3d[j],&i2,&j1,&j2);
-         f77name(ez_rgdint_3_nw)(wwvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.ww3d[j],&i2,&j1,&j2);
+         f77name(ez_rgdint_3_nw)(uuvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.uu3d[j]+decal,&i2,&j1,&j2);
+         f77name(ez_rgdint_3_nw)(vvvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.vv3d[j]+decal,&i2,&j1,&j2);
+         f77name(ez_rgdint_3_nw)(wwvals,champ->coupe.x,champ->coupe.y, &champ->coupe.niCoupe,champ->coupe.ww3d[j]+decal,&i2,&j1,&j2);
          break;
          }
 
@@ -1492,7 +1495,7 @@ int FldMgrPreparerCoupe(_Champ *champ, float *rx1, float *ry1, float *rx2, float
 int FldMgrPreparerSerie(_Champ *champ, float *rx1, float *ry1, float *rx2, float *ry2)
 {
   int i,j;
-  int i1, j1, i2, j2;
+  int i1, j1, i2, j2, decal;
   int un = 1;
   float dx,dy;
   float fx1, fx2, fy1, fy2;
@@ -1505,11 +1508,13 @@ int FldMgrPreparerSerie(_Champ *champ, float *rx1, float *ry1, float *rx2, float
 
   x1 = (x1 < 1.0) ? 1.0 : (x1 > (float)champ->dst.ni ) ? (float) champ->dst.ni : x1;
   x2 = (x2 < 1.0) ? 1.0 : (x2 > (float)champ->dst.ni ) ? (float) champ->dst.ni : x2;
-  y1 = (y1 < 1.0) ? 1.0 : (y1 > (float)champ->dst.nj ) ? (float) champ->dst.nj : y1;
-  y2 = (y2 < 1.0) ? 1.0 : (y2 > (float)champ->dst.nj ) ? (float) champ->dst.nj : y2;
-
-  i1 = 1; j1 = 1;
-  i2 = champ->dst.ni; j2 = champ->dst.nj;
+  i1 = 1;
+  i2 = champ->dst.ni;
+  /* Sur les deux panneaux d'une grille YY, on n'interpole que dans celui de la ligne */
+  YYRangeesPanneau(champ->dst.grtyp[0], champ->dst.nj, y1, &j1, &j2);
+  decal = (j1 - 1) * champ->dst.ni;
+  y1 = (y1 < (float) j1) ? (float) j1 : (y1 > (float) j2) ? (float) j2 : y1;
+  y2 = (y2 < (float) j1) ? (float) j1 : (y2 > (float) j2) ? (float) j2 : y2;
   champ->seqanim.xmin = x1;
   champ->seqanim.xmax = x2;
   champ->seqanim.ymin = y1;
@@ -1531,7 +1536,7 @@ int FldMgrPreparerSerie(_Champ *champ, float *rx1, float *ry1, float *rx2, float
       for (i=0; i < champ->seqanim.nbFldsAnim; i++)
         {
         f77name(ez_rgdint_0)(&(champ->seqanim.valeursSeries[i]),
-                  &x1,&y1,&un,champ->seqanim.animFLDs[i],&i2,&j1,&j2);
+                  &x1,&y1,&un,champ->seqanim.animFLDs[i]+decal,&i2,&j1,&j2);
 
         }
 
@@ -1574,7 +1579,7 @@ int FldMgrPreparerSerie(_Champ *champ, float *rx1, float *ry1, float *rx2, float
 
     for (j=0; j < champ->seqanim.nbFldsAnim; j++)
       {
-      f77name(ez_rgdint_3_nw)(vals,posx,posy,&champ->seqanim.niSerie,champ->seqanim.animFLDs[j],&champ->dst.ni,&un,&champ->dst.nj);
+      f77name(ez_rgdint_3_nw)(vals,posx,posy,&champ->seqanim.niSerie,champ->seqanim.animFLDs[j]+decal,&i2,&j1,&j2);
       for (i=0; i < champ->seqanim.niSerie; i++)
         {
         ind = FTN2C(i,j,champ->seqanim.niSerie);
@@ -1687,7 +1692,16 @@ void FldMgrProcessChamp(_Champ *champ)
         tmpvvfld = (float *) calloc(npts,  sizeof(float));
         tmpmodule = (float *) calloc(npts, sizeof(float));
 
-        c_ezuvint(tmpuufld, tmpvvfld, champ->uu, champ->vv);
+        if (c_ezgetgdin() == c_ezgetgdout() && YYEstYinYang(c_ezgetgdin()))
+          {
+          /* Memes points : c_ezuvint reinterpolerait le recouvrement des panneaux */
+          memcpy(tmpuufld, champ->uu, npts*sizeof(float));
+          memcpy(tmpvvfld, champ->vv, npts*sizeof(float));
+          }
+        else
+          {
+          c_ezuvint(tmpuufld, tmpvvfld, champ->uu, champ->vv);
+          }
         f77name(modulus)(tmpmodule,tmpuufld,tmpvvfld,&npts);
         free(champ->uu);
         free(champ->vv);
@@ -3016,6 +3030,11 @@ int FldMgrDefinirGrille()
       break;
 
     default:
+       if (gdout == -1 && GetGrilleSelectionnee() == 0 && YYEstYinYang(gdin))
+          {
+          gdout = YYGrilleDeVue(gdin);
+          }
+
        if (gdout == -1)
           {
           c_ezgprm(gdin,&grtyp, &ni, &nj, &ig1, &ig2, &ig3, &ig4);

@@ -28,6 +28,7 @@
 #include <rmn/rpnmacros.h>
 #include <rec.h>
 #include <rec_functions.h>
+#include "grille_yy.h"
 #include <wgl.h>
 #include <rmn/rpnmacros.h>
 #include <souris.h>
@@ -95,6 +96,7 @@ int PreparerSerie(float sxt1, float syt1,float sxt2, float syt2)
    ixmin = 0; iymin = 0;
    ixmax = 0; iymax = 0;
 
+   YYBornerLigne(&sxt1, &syt1, &sxt2, &syt2);
    rx1 = sxt1; rx2 = sxt2; ry1 = syt1; ry2 = syt2;
    
    nbChampsActifs = FldMgrGetNbChampsActifs();

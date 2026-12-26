@@ -79,7 +79,9 @@ int c_gmpset(char grtyp, int ni, int nj, int ig1, int ig2, int ig3, int ig4)
 
    lgrtyp[0] = grtyp;
    lgrtyp[1] = '\0';
-   mapInfo.gdid = c_ezqkdef(ni, nj, lgrtyp, ig1, ig2, ig3, ig4, 0);
+   /* Une grille 'U' est decrite dans le fichier; InitMapInfo l'a deja definie */
+   if (grtyp != 'U')
+      mapInfo.gdid = c_ezqkdef(ni, nj, lgrtyp, ig1, ig2, ig3, ig4, 0);
 
    mapInfo.ig1 = ig1;
    mapInfo.ig2 = ig2;

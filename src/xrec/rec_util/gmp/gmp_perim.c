@@ -22,6 +22,7 @@
 #include <gmp.h>
 #include "rmn/ezscint.h"
 #include "rec_functions.h"
+#include "grille_yy.h"
 
 extern GeoMapInfoStruct     mapInfo;
 
@@ -36,6 +37,16 @@ int gmp_perim(float *xgdmin, float *ygdmin,  float *xgdmax,  float *ygdmax, floa
    quatre = 4;
    
    gdid = mapInfo.gdid;
+
+   /* Les coins d'une boite lat-lon ne donnent pas son etendue sur les panneaux
+      d'une grille Yin-Yang (Yang contient les deux poles) : on garde la ligne,
+      qui sera comparee a la fenetre une fois convertie. */
+   if (YYEstYinYang(gdid) || YYEstSousGrille(gdid))
+      {
+      c_wglgvx(xgdmin, ygdmin, xgdmax, ygdmax);
+      *nbSeg = 1;
+      return DEDANS;
+      }
    
    c_gdxyzfll(gdid, &XGrid[0], &YGrid[0], latMin, lonMin, 1);
    c_gdxyzfll(gdid, &XGrid[1], &YGrid[1], latMin, lonMax, 1);

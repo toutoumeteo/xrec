@@ -27,6 +27,7 @@
 #include <rmn/rpnmacros.h>
 #include <rec.h>
 #include <rec_functions.h>
+#include "grille_yy.h"
 
 extern int lng;
 extern GeoMapInfoStruct    mapInfo, oldMapInfo;
@@ -188,6 +189,11 @@ void InitMapInfo(char type, int ni, int nj, int ig1, int ig2, int ig3, int ig4)
         break;
 
       case 'U':
+        /* Les deux panneaux d'une grille Yin-Yang, Yin en bas et Yang en haut */
+        c_xsetxy(0, axeX, mapInfo.ni, axeY, mapInfo.nj);
+        AjusterViewport(&viewp);
+        c_wglssp(1.0, 1.0, (float)mapInfo.ni, (float)mapInfo.nj, viewp.vi1, viewp.vj1, viewp.vi2, viewp.vj2, 1);
+        c_gmpset(type, ni, nj, ig1, ig2, ig3, ig4);
         break;
 
 		default:
@@ -262,8 +268,12 @@ int c_ezgdefrec(int ni, int nj, char *grtyp, int ig1, int ig2, int ig3, int ig4)
    int first_iun;
    float *bidon = NULL;
    float un;
+   int gdid;
    char lgrtyp[2];
    un = 1.0 * 1.0;
+
+   gdid = YYTrouverSousGrille(grtyp[0], ni, nj, ig1, ig2, ig3, ig4);
+   if (gdid >= 0) return gdid;
 
    lgrtyp[0] = grtyp[0];
    lgrtyp[1] = '\0';

@@ -20,10 +20,12 @@
 
 #include <gmp.h>
 #include <rmn/rpnmacros.h>
+#include <rmn/ezscint.h>
 #include <stdio.h>
 
 #include <wgl.h>
 #include <string.h>
+#include "grille_yy.h"
 
 extern GeoMapOptionsStruct mapOptions;
 static ListePointsStruct *gdb_liste;
@@ -36,6 +38,17 @@ extern int gmp_nbCities;
 extern GeoMapInfoStruct     mapInfo;
 extern GeoMapFlagsStruct   mapFlags;
 int32_t c_gdllfxyz(int32_t gdid, float *lat, float *lon, float *x, float *y, int32_t n);
+
+/* c_gdllfxyz ne traite pas les grilles 'U'; leurs coordonnees de fenetre sont des indices */
+
+static void ll_de_fenetre(int gdid, float *lat, float *lon, float *x, float *y)
+{
+  if (YYEstYinYang(gdid))
+    c_gdllfxy(gdid, lat, lon, x, y, 1);
+  else
+    c_gdllfxyz(gdid, lat, lon, x, y, 1);
+}
+
 void
 gmp_gvlatlon(float *vlatmin, float *vlonmin, float *vlatmax, float *vlonmax, int coord)
 {
@@ -60,7 +73,7 @@ gmp_gvlatlon(float *vlatmin, float *vlonmin, float *vlatmax, float *vlonmax, int
   c_wglgvx(&xmin, &ymin, &xmax, &ymax); 
   c_wglxai(&idebut, &jdebut, xmin, ymin);
   c_wglxai(&ifin, &jfin, xmax, ymax);
-  c_gdllfxyz(gdid, &tlat, &tlon, &xmin, &ymin, 1);
+  ll_de_fenetre(gdid, &tlat, &tlon, &xmin, &ymin);
   if (coord == M180_180 && tlon > 180.0) tlon -= 360.0;
   *vlatmin = tlat;
   *vlatmax = tlat;
@@ -74,7 +87,7 @@ gmp_gvlatlon(float *vlatmin, float *vlonmin, float *vlatmax, float *vlonmax, int
     while (i <= ifin)
       {
       c_wgliax(&x, &y, i, j);
-      c_gdllfxyz(gdid, &tlat, &tlon, &x, &y, 1);
+      ll_de_fenetre(gdid, &tlat, &tlon, &x, &y);
       if (coord == M180_180 && tlon > 180.0) tlon -= 360.0;
       *vlonmin = tlon < *vlonmin ? tlon : *vlonmin;
       *vlonmax = tlon > *vlonmax ? tlon : *vlonmax;

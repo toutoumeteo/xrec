@@ -29,6 +29,7 @@
 #include <math.h>
 #include "wgl.h"
 #include "souris.h"
+#include "grille_yy.h"
 #include "rec_version.h"
 #include "rec_functions.h"
 #include "xrec_build_info.h"
@@ -326,6 +327,7 @@ int fenetreAffichage = 0;
 int mathOp = NO_OP;
 static int rpnLogo = 1;
 int itemGrilleSelectionnee = 0;
+static void SelectionnerGrille(int item, int vue, int drawcode);
 
 void f77name(initrlx)();
 
@@ -1491,6 +1493,73 @@ void InitMenuAffichage()
 
 /* ****************************************************************************** */
 
+/* Choix du menu Grille propres aux champs Yin-Yang : un bouton par vue (sauf
+   VUE_PLANETE, qui est le choix "Champ #1"), un separateur et le contour de Yin */
+
+static Widget itemsVueYY[NB_VUES_YY];
+static Widget separateurYY, itemContourYin;
+
+static char *labelVueYY[][2] = {{"Champ #1 (planete lat-lon)", "Field #1 (lat-lon globe)"},
+                                {"Yin et Yang", "Yin and Yang"},
+                                {"Yin", "Yin"},
+                                {"Yang", "Yang"}};
+static char *labelChampno1[] = { "Champ #1", "Field #1" };
+static char *labelContourYin[] = {"Contour de Yin", "Yin outline"};
+
+static void MenuVueYYSelect(Widget w, XtPointer vue, XtPointer unused)
+{
+   SelectionnerGrille(0, (int)(long) vue, 0);
+}
+
+static void MenuContourYinSelect(Widget w, XtPointer unused1, XtPointer unused2)
+{
+   YYSetContourYin(!YYGetContourYin());
+   XmToggleButtonSetState(itemContourYin, YYGetContourYin(), False);
+   if (FldMgrGetNbChampsActifs() > 0) RedessinerFenetres();
+}
+
+/* Appele juste avant l'ouverture du menu : les choix YY n'y sont que s'ils
+   s'appliquent aux champs affiches */
+
+static void MettreAJourMenuGrille(Widget w, XtPointer unused1, XtPointer unused2)
+{
+   int i, premier = 0, present = 0;
+   _Champ *champ;
+   XmString label;
+
+   for (i=0; i < FldMgrGetNbChampsActifs(); i++)
+      {
+      FldMgrGetChamp(&champ, i);
+      if (champ->domaine == XY && champ->src.grtyp[0] == 'U')
+         {
+         present = 1;
+         if (i == 0) premier = 1;
+         }
+      }
+
+   label = XmStringCreate(premier ? labelVueYY[VUE_PLANETE][lng] : labelChampno1[lng], XmSTRING_DEFAULT_CHARSET);
+   XtVaSetValues(xc.menuGrItems[0], XmNlabelString, label, NULL);
+   XmStringFree(label);
+
+   if (premier)
+      XtManageChildren(&itemsVueYY[1], NB_VUES_YY-1);
+   else
+      XtUnmanageChildren(&itemsVueYY[1], NB_VUES_YY-1);
+
+   if (present)
+      {
+      XtManageChild(separateurYY);
+      XtManageChild(itemContourYin);
+      }
+   else
+      {
+      XtUnmanageChild(separateurYY);
+      XtUnmanageChild(itemContourYin);
+      }
+}
+
+/* ****************************************************************************** */
+
 void InitMenuGrille()
 {
    int i, j;
@@ -1498,7 +1567,6 @@ void InitMenuGrille()
    XmString label;
    extern int nbgi;
    extern _GrilleMenuItem grmenuitems[];
-   static char *labelChampno1[] = { "Champ #1", "Field #1" };
 
 
    i = 0;
@@ -1530,6 +1598,19 @@ void InitMenuGrille()
    XmStringFree(label);
 
 
+   for (i=1; i < NB_VUES_YY; i++)
+      {
+      j = 0;
+      label = XmStringCreate(labelVueYY[i][lng], XmSTRING_DEFAULT_CHARSET);
+      XtSetArg(args[j], XmNheight, hauteurMenus+5); j++;
+      XtSetArg(args[j], XmNrecomputeSize, False); j++;
+      XtSetArg(args[j], XmNlabelString, label); j++;
+      XtSetArg(args[j], XmNindicatorType, XmONE_OF_MANY); j++;
+      itemsVueYY[i] = (Widget)XmCreateToggleButton(xc.menuGrille, "item", args, j);
+      XtAddCallback(itemsVueYY[i], XmNvalueChangedCallback, MenuVueYYSelect, (XtPointer)(long) i);
+      XmStringFree(label);
+      }
+
    for (i=1; i < nbgi+1; i++)
       {
       j = 0;
@@ -1543,6 +1624,18 @@ void InitMenuGrille()
       XmStringFree(label);
       }
 
+   separateurYY = (Widget)XmCreateSeparator(xc.menuGrille, "separateur", NULL, 0);
+   j = 0;
+   label = XmStringCreate(labelContourYin[lng], XmSTRING_DEFAULT_CHARSET);
+   XtSetArg(args[j], XmNheight, hauteurMenus+5); j++;
+   XtSetArg(args[j], XmNrecomputeSize, False); j++;
+   XtSetArg(args[j], XmNlabelString, label); j++;
+   XtSetArg(args[j], XmNindicatorType, XmN_OF_MANY); j++;
+   itemContourYin = (Widget)XmCreateToggleButton(xc.menuGrille, "item", args, j);
+   XtAddCallback(itemContourYin, XmNvalueChangedCallback, MenuContourYinSelect, NULL);
+   XmStringFree(label);
+
+   XtAddCallback(xc.menuGr, XmNcascadingCallback, MettreAJourMenuGrille, NULL);
    XtManageChildren(xc.menuGrItems, nbgi);
    XtManageChild(xc.menuGr);
 
@@ -1957,13 +2050,20 @@ void MenuOptionSelect(Widget w, XtPointer unused1, XtPointer unused2)
 /** ARGSUSED **/
 void MenuGrilleSelect(Widget w, XtPointer unused1, XtPointer unused2)
 {
+   SelectionnerGrille((int)(long) unused1, VUE_PLANETE, (int)(long) unused2);
+}
+
+/* item : rang dans la liste des grilles, 0 pour celle du champ #1
+   vue  : facon d'afficher un champ Yin-Yang; sans effet pour les autres champs */
+
+static void SelectionnerGrille(int item, int vue, int drawcode)
+{
    int i, gdin, gdout;
    Arg args[10];
    extern int nbgi;
    int largeurFenetre, hauteurFenetre;
    extern _GrilleMenuItem grmenuitems[];
    float rx1, rx2, ry1, ry2;
-   int drawcode;
    _Champ *champ;
 
    int c_ezgetgdin();
@@ -1975,20 +2075,24 @@ void MenuGrilleSelect(Widget w, XtPointer unused1, XtPointer unused2)
        return ;
      }
 
-   drawcode = (long) unused2;
-
    for (i=0; i < nbgi+1; i++)
       {
       XtSetArg(args[0], XmNset, False);
       XtSetValues(xc.menuGrItems[i], args, 1);
       }
+   for (i=1; i < NB_VUES_YY; i++)
+      {
+      XtSetArg(args[0], XmNset, False);
+      XtSetValues(itemsVueYY[i], args, 1);
+      }
 
    XtSetArg(args[0], XmNset, True);
-   XtSetValues(xc.menuGrItems[(long)unused1], args, 1);
+   XtSetValues((vue == VUE_PLANETE) ? xc.menuGrItems[item] : itemsVueYY[vue], args, 1);
 
 
-   i = (long)unused1;
+   i = item;
    itemGrilleSelectionnee = i;
+   YYSetVue(vue);
 
    if (i == 0)
       {
@@ -1996,8 +2100,17 @@ void MenuGrilleSelect(Widget w, XtPointer unused1, XtPointer unused2)
       FldMgrGetFstPrm(champ);
       gdin = c_ezgdefrec(champ->src.ni, champ->src.nj, champ->src.grtyp,
                   champ->src.ig1, champ->src.ig2, champ->src.ig3, champ->src.ig4);
-      FldMgrDefinirGrille();
-      c_ezdefset(gdin, gdin);
+      if (YYEstYinYang(gdin))
+         {
+         gdout = YYGrilleDeVue(gdin);
+         c_ezdefset(gdout, gdout);
+         FldMgrDefinirGrille();
+         }
+      else
+         {
+         FldMgrDefinirGrille();
+         c_ezdefset(gdin, gdin);
+         }
       }
    else
       {
@@ -3430,7 +3543,10 @@ void AfficherGrilleSource(int indchamp)
    grsrc = c_ezqkdef(champ->src.ni, champ->src.nj, champ->src.grtyp,
          champ->src.ig1, champ->src.ig2, champ->src.ig3, champ->src.ig4, champ->iun);
 //   grdst = c_ezgetgdout();
-   grdst = c_ezqkdef(champ->dst.ni, champ->dst.nj, champ->dst.grtyp,
+   grdst = YYTrouverSousGrille(champ->dst.grtyp[0], champ->dst.ni, champ->dst.nj,
+         champ->dst.ig1, champ->dst.ig2, champ->dst.ig3, champ->dst.ig4);
+   if (grdst < 0)
+      grdst = c_ezqkdef(champ->dst.ni, champ->dst.nj, champ->dst.grtyp,
          champ->dst.ig1, champ->dst.ig2, champ->dst.ig3, champ->dst.ig4, champ->iun);
    npts = champ->src.ni*champ->src.nj;
    lats = (float *) malloc(npts*sizeof(float));

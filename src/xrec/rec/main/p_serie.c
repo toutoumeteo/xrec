@@ -34,6 +34,7 @@
 #include <rmn/rpnmacros.h>
 #include <rec.h>
 #include <rec_functions.h>
+#include "grille_yy.h"
 #include <wgl.h>
 #include <rmn/rpnmacros.h>
 #include <souris.h>
@@ -667,6 +668,7 @@ void PcsNouvelleSerie(Widget w, XtPointer unused1, XtPointer unused2)
         case MOVE:
         c_wglsetw(fenetreAffichage);
         EnterOverlayMode();
+        YYBornerLigne(&cx1, &cy1, &cx2, &cy2);
         TracerLigne(cx1, cy1, cx2, cy2);
         lastcx1 = cx1; lastcy1 = cy1; lastcx2 = cx2; lastcy2 = cy2;
         RestoreNormalMode();
@@ -772,6 +774,7 @@ void PcsScanSerie(Widget w, XtPointer unused1, XtPointer unused2)
         EnleverLigneSerie(lastcx1, lastcy1, lastcx2, lastcy2);
         EnterOverlayMode();
         c_wglcol(CYAN);
+        YYBornerLigne(&cx1, &cy1, &cx2, &cy2);
         TracerLigne(cx1, cy1, cx2, cy2);
         RestoreNormalMode();
         
@@ -888,6 +891,7 @@ void PcsScanSerieVert(Widget w, XtPointer unused1, XtPointer unused2)
      EnleverLigneSerie(lastcx1, lastcy1, lastcx2, lastcy2);
      EnterOverlayMode();
      c_wglcol(CYAN);
+     YYBornerLigne(&cx1, &cy1, &cx2, &cy2);
      TracerLigne(cx1, cy1, cx2, cy2);
      RestoreNormalMode();
      
@@ -1020,6 +1024,7 @@ void PcsScanSerieHoriz(Widget w, XtPointer unused1, XtPointer unused2)
       EnleverLigneSerie(lastcx1, lastcy1, lastcx2, lastcy2);
       EnterOverlayMode();
       c_wglcol(CYAN);
+      YYBornerLigne(&cx1, &cy1, &cx2, &cy2);
       TracerLigne(cx1, cy1, cx2, cy2);
       RestoreNormalMode();
    

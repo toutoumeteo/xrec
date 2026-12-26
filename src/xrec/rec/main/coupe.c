@@ -33,6 +33,7 @@
 #include <rmn/rpnmacros.h>
 #include <rec.h>
 #include <rec_functions.h>
+#include "grille_yy.h"
 #include <math.h>
 
 #define AUTO_PROFIL 0
@@ -109,6 +110,7 @@ int PreparerCoupe(float cx1, float cy1, float cx2, float cy2)
    ixmin = 0; iymin = 0;
    ixmax = 0; iymax = 0;
 
+   YYBornerLigne(&cx1, &cy1, &cx2, &cy2);
    rx1 = cx1; rx2 = cx2; ry1 = cy1; ry2 = cy2;
    
    CoupeMgrGetFenetreCoupeID(&fenetreCoupe);
