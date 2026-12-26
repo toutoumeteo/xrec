@@ -338,6 +338,8 @@ void FldMgrFreeCoupeFlds(_Champ *champ)
   if (champ->coupe.nbNiveauxCoupe == 0)
       return;
 
+  CoupePresLiberer(champ);
+
   free(champ->coupe.x);
   free(champ->coupe.y);
   champ->coupe.x = NULL;
@@ -868,7 +870,7 @@ int FldMgrLoadVerticalXSection()
   int it, nbTotalCles, indFautif, found;
   int champsACharger[NB_MAX_CHAMPS_ACTIFS], correctionNecessaire;
   double deltaT;
-  float opmin[5],opmax[5],p0min,p0max;
+  float opmin[5],opmax[5];
 
   _Champ tmpchamp;
   int j;
@@ -949,6 +951,7 @@ int FldMgrLoadVerticalXSection()
     {
     if (champsACharger[n] == 1)
       {
+      CoupePresLiberer(&fmflds[n]);
       if (fmflds[n].coupe.montagnes != NULL)
         {
         free(fmflds[n].coupe.montagnes);
@@ -991,12 +994,6 @@ int FldMgrLoadVerticalXSection()
         {
         FldMgrLoad_HY(n);
         ier = GetSurfacePressure(&fmflds[n]);
-        if (ier >= 0)
-          {
-          f77name(aminmax)(&p0min,&p0max,fmflds[n].coupe.montagnes,&(fmflds[n].dst.ni),&(fmflds[n].dst.nj));
-          }
-        fmflds[n].coupe.niveauPresMin = fmflds[n].coupe.ptop;
-        fmflds[n].coupe.niveauPresMax = p0max;
         }
 
       correctionNecessaire = 0;
@@ -3211,6 +3208,4 @@ void FldMgrLoad_HY(int indChamp)
       champ->coupe.rcoef = 1.0;
       }
     }
-
-   fprintf(stderr, "HY: ptop: %f pref: %f rcoef:%f\n", champ->coupe.ptop, champ->coupe.pref,champ->coupe.rcoef);
   }

@@ -1755,6 +1755,17 @@ void PcpSetNativeVertCoord(Widget w, XtPointer client_data, XtPointer call_data)
   return;
 }
 
+/* Revient a la coordonnee native, et ajuste les boutons du panneau s'il existe. */
+void PcpForcerCoordNative()
+{
+  selectVertCoord = NATIVE_VCOORD;
+  if (pcpNativeCoord != NULL && pcpPresCoord != NULL)
+    {
+    XmToggleButtonSetState(pcpPresCoord, False, False);
+    XmToggleButtonSetState(pcpNativeCoord, True, False);
+    }
+}
+
 int GetSelectedVertCoord()
 {
   return selectVertCoord;

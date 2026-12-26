@@ -17,6 +17,8 @@ foreach(vcode 5001 5002 5003 5004 5005 5100 5999)
    ajouter_test(${vcode} dm_${vcode}_from_model_run px 5)
 endforeach()
 
+ajouter_test(autre_grille dm_5005_from_model_run grille 5)
+
 # Fichiers partiels :  fichier  partiel  kind  code (voir vcoord.h)  nomvar oublies
 ajouter_test(sigma_sans_descripteur dm_1001_from_model_run partiel 1 2)
 ajouter_test(1002_sans_PT_HY        dm_1002_from_model_run partiel 1 2 PT HY)

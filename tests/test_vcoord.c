@@ -8,6 +8,9 @@
        avait oublies, et verifie que le calcul est refuse avec le bon code.
        Avec le code 0, le calcul doit reussir et concorder avec PX.
 
+   test_vcoord <fichier> grille <kind>
+       Verifie l'avertissement quand le !! n'est pas celui de la grille.
+
    <fichier> est relatif a $ECCI_DATA_DIR/vgrid/b_6.5/data. Retourne 77 (test
    saute) si les donnees ne sont pas disponibles. */
 
@@ -74,7 +77,7 @@ static int Chercher(int iun, char *nomvar, int kind, int *cles)
 /* Meme suite d'appels que celle prevue pour une coupe */
 static int Calculer(int iun, int *cles, int nk, int kind, float **pres, int *npts, _VCoord *vc)
 {
-  int code, k, ni, nj, ip1s[MAX_CLES];
+  int code, k, ni, nj, cleP0, ip1s[MAX_CLES];
   float *p0 = NULL, *p0ls = NULL;
   _Prm p;
 
@@ -83,7 +86,7 @@ static int Calculer(int iun, int *cles, int nk, int kind, float **pres, int *npt
   code = VCoordLire(vc, iun, kind, p.grtyp[0], p.ig1, p.ig2);
   if (code != VC_OK) return code;
 
-  code = VCoordLireRef(vc, iun, p.datev, p.etiket, p.ip2, p.ip3, p.typvar, &p0, &p0ls, &ni, &nj);
+  code = VCoordLireRef(vc, iun, p.datev, p.etiket, p.ip2, p.ip3, p.typvar, &p0, &p0ls, &ni, &nj, &cleP0);
   if (code != VC_OK) return code;
 
   for (k=0; k < nk; k++)
@@ -110,6 +113,72 @@ static int Calculer(int iun, int *cles, int nk, int kind, float **pres, int *npt
   free(p0);
   free(p0ls);
   return code;
+}
+
+/* Un champ egal a la pression (ou a son log) sur les niveaux doit redonner
+   l'axe des pressions une fois interpole aux pixels. */
+static int TestPixels(float *pres, int npts, int nk)
+{
+  enum { NI = 5, L = 41, H = 301 };
+  int i, j, k, m, lg, inv, ix, iy, verifies = 0, statut = 0;
+  int ordre[MAX_CLES];   /* du plus bas au plus haut dans l'atmosphere */
+  float x[L*H], y[L*H], p0[NI], *z = (float *) malloc(NI * nk * sizeof(float));
+  float ydeb = 1060.0f, yfin;
+  double p, dx, dy, v, v1, v2, psurf, bas, haut, err, errMax = 0.0;
+
+  for (k=0; k < nk; k++)
+    {
+    for (m=k; m > 0 && pres[(size_t)k*npts] > pres[(size_t)ordre[m-1]*npts]; m--) ordre[m] = ordre[m-1];
+    ordre[m] = k;
+    }
+  yfin = 0.5f*pres[(size_t)ordre[nk-1]*npts];
+
+  for (inv=0; inv < 2; inv++)
+    {
+    for (k=0; k < nk; k++)
+      for (i=0; i < NI; i++)
+        z[(inv ? nk-1-k : k)*NI + i] = pres[(size_t)ordre[k]*npts + i*(npts/NI)];
+    for (i=0; i < NI; i++) p0[i] = z[(inv ? nk-1 : 0)*NI + i] + 1.0f;
+
+    for (lg=0; lg < 2; lg++)
+      {
+#define F(v) (lg ? log(v) : (double)(v))
+#define Z(i,k) F(z[(k)*NI + (i)])
+      if (inv) VCoordPixels(x, y, L, H, 1.0f, yfin, (float)NI, ydeb, lg, z, p0, NI, nk);
+      else     VCoordPixels(x, y, L, H, 1.0f, ydeb, (float)NI, yfin, lg, z, p0, NI, nk);
+      for (j=0; j < H; j++)
+        for (i=0; i < L; i++)
+          {
+          p = inv ? F(yfin) + (F(ydeb)-F(yfin))*j/(H-1) : F(ydeb) + (F(yfin)-F(ydeb))*j/(H-1);
+          ix = (int)x[j*L+i]; if (ix > NI-1) ix = NI-1;
+          dx = x[j*L+i] - ix;
+          psurf = F(p0[ix-1] + (p0[ix]-p0[ix-1])*dx);
+          if (fabs(p - psurf) < 1.e-3) continue;
+          if (p > psurf)
+            {
+            if (y[j*L+i] != 0.0f) statut = 1;
+            continue;
+            }
+          iy = (int)y[j*L+i]; if (iy > nk-1) iy = nk-1;
+          if (iy < 1) { statut = 1; continue; }
+          dy = y[j*L+i] - iy;
+          /* meme interpolation que VCoordPixels en x : lineaire en pression */
+#define COL(k) F(z[(k)*NI+ix-1] + (z[(k)*NI+ix]-z[(k)*NI+ix-1])*dx)
+          v1 = COL(iy-1); v2 = COL(iy);
+          v = v1 + (v2-v1)*dy;
+          bas = COL(inv ? nk-1 : 0); haut = COL(inv ? 0 : nk-1);
+          if (p > bas) p = bas;
+          if (p < haut) p = haut;
+          err = fabs(v - p) / (lg ? 1.0 : 100.0);
+          if (!(err <= errMax)) errMax = err;
+          verifies++;
+          }
+      }
+    }
+  free(z);
+  if (!(errMax < 1.e-3) || verifies < 2*L*H) statut = 1;
+  printf("Pixels: %d verifies, ecart maximal %.2e%s\n", verifies, errMax, statut ? "  ERREUR" : "");
+  return statut;
 }
 
 static int TestPX(int iun, int kind)
@@ -147,11 +216,29 @@ static int TestPX(int iun, int kind)
       }
     printf("Vcode %d, %s: %d niveaux, ecart maximal avec PX: %.5f hPa\n", vc.vcode, vars[v], nk, errMax);
     if (!(errMax <= TOLERANCE)) statut = 1;
+    if (vc.grilleDifferente) { printf("ERREUR: avertissement inutile\n"); statut = 1; }
+    if (TestPixels(pres, npts, nk) != 0) statut = 1;
     free(px);
     free(pres);
     VCoordLiberer(&vc);
     }
   return statut;
+}
+
+/* Le !! d'une autre grille est accepte s'il est seul, mais signale. */
+static int TestGrille(int iun, int kind)
+{
+  int cles[MAX_CLES], code, signale;
+  _VCoord vc;
+  _Prm p;
+
+  if (Chercher(iun, "TT", kind, cles) == 0) return 1;
+  LirePrm(cles[0], &p);
+  code = VCoordLire(&vc, iun, kind, p.grtyp[0], p.ig1+1, p.ig2);
+  signale = vc.grilleDifferente;
+  VCoordLiberer(&vc);
+  printf("Code %d, signale %d\n", code, signale);
+  return (code == VC_OK && signale) ? 0 : 1;
 }
 
 int main(int argc, char **argv)
@@ -167,13 +254,15 @@ int main(int argc, char **argv)
   snprintf(source, sizeof(source), "%s/vgrid/b_6.5/data/%s", racine, argv[1]);
   if (access(source, R_OK) != 0) { printf("%s n'est pas disponible\n", source); return SAUTE; }
   kind = atoi(argv[3]);
+  c_fstopl("REDUCTION32", 1, 0);   /* Comme dans xrec */
 
-  if (strcmp(argv[2], "px") == 0)
+  if (strcmp(argv[2], "px") == 0 || strcmp(argv[2], "grille") == 0)
     {
     if (c_fnom(&iun, source, "RND+OLD+R/O", 0) < 0 || c_fstouv(iun, "RND") < 0) return 1;
-    statut = TestPX(iun, kind);
+    statut = argv[2][0] == 'p' ? TestPX(iun, kind) : TestGrille(iun, kind);
     c_fstfrm(iun);
     c_fclos(iun);
+    if (c_fstopl("REDUCTION32", 0, 2) != 1) { printf("ERREUR: option REDUCTION32 non retablie\n"); statut = 1; }
     return statut;
     }
 
@@ -211,5 +300,6 @@ fin:
     c_fclos(iun);
     }
   unlink(copie);
+  if (c_fstopl("REDUCTION32", 0, 2) != 1) { printf("ERREUR: option REDUCTION32 non retablie\n"); statut = 1; }
   return statut;
 }

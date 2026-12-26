@@ -89,15 +89,6 @@ char *pasAvecDesChampsVectoriels[] = {"On ne peut faire\nde coupes ou de profils
 char *bombe[] = {"Une erreur systeme est survenue.\nCette application pourrait inopinement quitter", "A system error occured.\nThis program could unexpectedly quit"};
 
 
-float cp_hyb(float psurf, float hyb, float ptop, float pref, float rcoef)
-  {
-  float term_a, term_b;
-  
-  term_b = powf(((hyb - ptop/pref) / (1.0 - (ptop/pref))), rcoef);
-  term_a = pref*(hyb-term_b);
-  return (term_a +  term_b*psurf);
-  }
-
 /**
  ******************************************************************************
  ******************************************************************************
@@ -181,6 +172,7 @@ int PreparerCoupe(float cx1, float cy1, float cx2, float cy2)
       c_wglsetw(fenetreCoupe);
       }
    
+   CoupePresVerifier();
    CoupeMgrSetMinMax();
    CoupeMgrSetUVWMinMax();
 
@@ -197,28 +189,24 @@ int PreparerCoupe(float cx1, float cy1, float cx2, float cy2)
 void AfficherProfilCoupe(float xx, float yy)
 {
    int i,fontSize;
-   float xxx, yyy;
    float xmin, ymin, xmax, ymax;
    int npts;
    _Champ *champ, *champ2;
    char titre[40], titrex[32],titrey[32];
    float **valeurs;
    int i1, j1;
-   float p0,ptop,p;
+   float *pres;
    int n, nbChampsActifs;
    int zero = 0;
    int selectedVertCoord;
    int lng,op,trace;
    int largeurFenetre, hauteurFenetre;
-   int un = 1;
 
    lng = c_getulng();
    nbChampsActifs = FldMgrGetNbChampsActifs();
    valeurs = (float **) malloc(nbChampsActifs*sizeof(float *));
    selectedVertCoord = GetSelectedVertCoord();
 
-   xxx = xx;
-   yyy = yy;
    FldMgrGetChamp(&champ, 0);
    if (champ->natureTensorielle == VECTEUR)
       {
@@ -324,21 +312,19 @@ void AfficherProfilCoupe(float xx, float yy)
           {
           if ((champ->coordonneeVerticale == SIGMA || champ->coordonneeVerticale == HYBRIDE) && selectedVertCoord == PRES_VCOORD)
             {
-            ptop=champ->coupe.ptop;
-/*            f77name(ez_rgdint_1_nw)(&p0, champ->coupe.x, champ->coupe.y, &champ->coupe.niCoupe, champ->coupe.montagnes, &champ->dst.ni, &un, &champ->dst.nj);*/
-            f77name(ez_rgdint_1_nw)(&p0, &xxx, &yyy, &champ->coupe.niCoupe, champ->coupe.montagnes, &champ->dst.ni, &un, &champ->dst.nj);
-            c_wglxai(&i1, &j1, valeurs[n][0]/champ->facteur, p0);
-            AfficherSymbole(i1,j1,n);
-            for (i=1; i < champ->coupe.nbNiveauxCoupe; i++)
+            pres = CoupePresCalculer(champ, NULL);
+            if (pres != NULL)
               {
-              p = cp_hyb(p0, champ->coupe.niveauxCoupe[i-1], champ->coupe.ptop, champ->coupe.pref, champ->coupe.rcoef);
-/*              if (p < champ->coupe.ptop) p = ptop;*/
-              c_wglmvx(valeurs[n][i-1]/champ->facteur, p);
-              p = cp_hyb(p0, champ->coupe.niveauxCoupe[i], champ->coupe.ptop, champ->coupe.pref, champ->coupe.rcoef);
-/*              if (p < champ->coupe.ptop) p = ptop;*/
-              c_wgldrx(valeurs[n][i]/champ->facteur, p);
-              c_wglxai(&i1, &j1, valeurs[n][i]/champ->facteur, p);
+              c_wglxai(&i1, &j1, valeurs[n][0]/champ->facteur, pres[0]);
               AfficherSymbole(i1,j1,n);
+              for (i=1; i < champ->coupe.nbNiveauxCoupe; i++)
+                {
+                c_wglmvx(valeurs[n][i-1]/champ->facteur, pres[i-1]);
+                c_wgldrx(valeurs[n][i]/champ->facteur, pres[i]);
+                c_wglxai(&i1, &j1, valeurs[n][i]/champ->facteur, pres[i]);
+                AfficherSymbole(i1,j1,n);
+                }
+              free(pres);
               }
             }
           else

@@ -28,6 +28,7 @@
 #include <rmn/rpnmacros.h>
 #include <rec.h>
 #include <rec_functions.h>
+#include <vcoord.h>
 
 
 #define  TERMINE         0
@@ -64,22 +65,17 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
    float xdebut, ydebut, xfin, yfin, xd, yd, xf, yf;
    int idebut, jdebut, ifin, jfin;
    int largeurFenetre, hauteurFenetre;
-   int ier, fond, k1, k2;
+   int fond;
    int transformationFenetre, sensEchelle;
    float valMin, valMax;
    float uutanmin,uutanmax,uvwmin,uvwmax,uumin,uumax,vvmin,vvmax,wwmin,wwmax,nivmin,nivmax;
    float *niveaux=NULL;
-   int i,j,op,npts;
+   int i,op;
    float *localfld=NULL;
    _Champ *champ=NULL;
-   int nbNiveauxCoupe, zstart;
-   int un = 1;
    int selectedVertCoord;
-   float *x=NULL, *y=NULL,*z=NULL, termA, termB;
+   float *x=NULL, *y=NULL, *z=NULL, *p0Coupe=NULL;
 
-   z = NULL;
-   zstart = 0;
-   niveaux = NULL;
    if (!CoupeMgrGetStatutCoupe())
       return;
 
@@ -160,10 +156,22 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
        valMax /= champ->facteur;
        }
 
+   if ((champ->coordonneeVerticale == SIGMA || champ->coordonneeVerticale == HYBRIDE) && selectedVertCoord == PRES_VCOORD)
+      {
+      p0Coupe = (float *) malloc(champ->coupe.niCoupe * sizeof(float));
+      z = CoupePresCalculer(champ, p0Coupe);
+      if (z == NULL)
+        {
+        free(p0Coupe);
+        xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
+        xc.statuts[AXE_Y] = FALSE;
+        return;
+        }
+      }
+
    sensEchelle = CoupeMgrGetSensEchelle();
    if (sensEchelle == CROISSANTE)
       {
-      nbNiveauxCoupe = champ->coupe.nbNiveauxCoupe;
       niveaux = (float *) malloc( champ->coupe.nbNiveauxCoupe *sizeof(float));
       for (i=0; i < champ->coupe.nbNiveauxCoupe; i++)
         {
@@ -196,31 +204,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
           break;
 
           case PRES_VCOORD:
-          if (NULL == champ->coupe.montagnes)
-            {
-            ier = GetSurfacePressure(champ);
-            }
-          npts = champ->coupe.niCoupe*champ->coupe.nbNiveauxCoupe;
-          z = (float *) malloc(npts * sizeof(float));
-          zstart = FTN2C(0, (nbNiveauxCoupe-1),champ->coupe.niCoupe);
-          f77name(ez_rgdint_1_nw)(&z[zstart], champ->coupe.x, champ->coupe.y, &champ->coupe.niCoupe, champ->coupe.montagnes, &champ->dst.ni, &un, &champ->dst.nj);
-          switch (champ->coordonneeVerticale)
-            {
-            case SIGMA:
-            case HYBRIDE:
-            for (j=1; j < champ->coupe.njCoupe; j++)
-              {
-              termB = powf(((niveaux[j] - (champ->coupe.ptop/champ->coupe.pref)) / (1.0 - (champ->coupe.ptop/champ->coupe.pref))), champ->coupe.rcoef);
-              termA = champ->coupe.pref*(niveaux[j]-termB);
-              for (i=0; i < champ->coupe.niCoupe; i++)
-                {
-                k1 = FTN2C(i, j, champ->coupe.niCoupe);
-                k2 = FTN2C(i, (nbNiveauxCoupe-1), champ->coupe.niCoupe);
-                z[k1] = termA +  termB*z[k2]  ;
-                }
-              }
-            break;
-            }
+          f77name(permut)(z, &champ->coupe.niCoupe, &champ->coupe.njCoupe);
           c_wglssp(xdebut, ydebut, xfin, yfin, viewp.vi1, viewp.vj1, viewp.vi2, viewp.vj2, transformationFenetre);
           c_xsetxy(5, NULL, champ->coupe.niCoupe, z, champ->coupe.njCoupe);
           break;
@@ -252,39 +236,10 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
           break;
 
           case PRES_VCOORD:
-          if (NULL == champ->coupe.montagnes)
-            {
-            ier = GetSurfacePressure(champ);
-            }
           niveaux = (float *) calloc( champ->coupe.nbNiveauxCoupe, sizeof(float));
           for (i=0; i < champ->coupe.nbNiveauxCoupe; i++)
             {
             niveaux[i] = champ->coupe.niveauxCoupe[i];
-            }
-          npts = champ->coupe.niCoupe*champ->coupe.nbNiveauxCoupe;
-          z = (float *) malloc(npts * sizeof(float));
-          f77name(ez_rgdint_1_nw)(z, champ->coupe.x, champ->coupe.y, &champ->coupe.niCoupe, champ->coupe.montagnes, &champ->dst.ni, &un, &champ->dst.nj);
-          switch (champ->coordonneeVerticale)
-            {
-            case SIGMA:
-   /*
-   P    = termA + termB * Ps;
-   termA = Pref*(HYB-termB);
-   termB = [(HYB-Pt/Pref)/(1.0-Pt/Pref)]**Coef
-   */
-            case HYBRIDE:
-            for (j=1; j < champ->coupe.njCoupe; j++)
-              {
-              termB = powf(((champ->coupe.niveauxCoupe[j] - (champ->coupe.ptop/champ->coupe.pref)) / (1.0 - (champ->coupe.ptop/champ->coupe.pref))), champ->coupe.rcoef);
-              termA = champ->coupe.pref*(champ->coupe.niveauxCoupe[j]-termB);
-              for (i=0; i < champ->coupe.niCoupe; i++)
-                {
-                k1 = FTN2C(i, j, champ->coupe.niCoupe);
-                k2 = FTN2C(i, 0, champ->coupe.niCoupe);
-                z[k1] = termA +  termB*z[k2]  ;
-                }
-              }
-            break;
             }
           c_wglssp(xdebut, yfin, xfin, ydebut, viewp.vi1, viewp.vj1, viewp.vi2, viewp.vj2, transformationFenetre);
           c_xsetxy(5, NULL, champ->coupe.niCoupe, z, champ->coupe.njCoupe);
@@ -332,6 +287,8 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
         xc.statuts[AXE_Y] = FALSE;
         xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
         if (NULL != niveaux) free(niveaux);
+        free(z);
+        free(p0Coupe);
         return;
         }
       }
@@ -345,6 +302,8 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
         xc.statuts[AXE_Y] = FALSE;
         xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
         if (NULL != niveaux) free(niveaux);
+        free(z);
+        free(p0Coupe);
         return;
         }
       }
@@ -361,20 +320,8 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
         {
         x = (float *) malloc(largeur*hauteur*sizeof(float));
         y = (float *) malloc(largeur*hauteur*sizeof(float));
-        if (sensEchelle == DECROISSANTE)
-          {
-          f77name(ij2xy_warp)(x, y, champ->coupe.niveauxCoupe, z, &(champ->coupe.ptop),
-            &(champ->coupe.pref), &(champ->coupe.rcoef), &transformationFenetre,
-            &(champ->coupe.niCoupe), &(champ->coupe.njCoupe), &viewp.vi1, &viewp.vj1, &viewp.vi2, &viewp.vj2,
-            &xdebut, &ydebut, &xfin, &yfin);
-          }
-        else
-          {
-          f77name(ij2xy_warp_r)(x, y,champ->coupe.niveauxCoupe , &z[zstart], &(champ->coupe.ptop),
-            &(champ->coupe.pref), &(champ->coupe.rcoef), &transformationFenetre,
-            &(champ->coupe.niCoupe), &(champ->coupe.njCoupe), &viewp.vi1, &viewp.vj1, &viewp.vi2, &viewp.vj2,
-            &xdebut, &ydebut, &xfin, &yfin);
-          }
+        VCoordPixels(x, y, largeur, hauteur, xdebut, ydebut, xfin, yfin, transformationFenetre != 1,
+                     z, p0Coupe, champ->coupe.niCoupe, champ->coupe.njCoupe);
         c_wglpfton32_x(localfld, x, y, champ->coupe.niCoupe, champ->coupe.njCoupe, champ->intervalles,
                   champ->nbIntervalles,
                   champ->facteur, valMin*champ->facteur, valMax*champ->facteur,
@@ -406,6 +353,8 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
          xc.statuts[AXE_Y] = FALSE;
          xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
          if (NULL != niveaux) free(niveaux);
+         free(z);
+         free(p0Coupe);
          return;
          }
       }
@@ -417,6 +366,8 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
          xc.statuts[AXE_Y] = FALSE;
          xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
          if (NULL != niveaux) free(niveaux);
+         free(z);
+         free(p0Coupe);
          return;
          }
       }
@@ -450,6 +401,8 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
          xc.statuts[AXE_Y] = FALSE;
          xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
          if (NULL != niveaux) free(niveaux);
+         free(z);
+         free(p0Coupe);
          return;
          }
       }
@@ -511,6 +464,8 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
          xc.statuts[AXE_Y] = FALSE;
          xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
          if (NULL != niveaux) free(niveaux);
+         free(z);
+         free(p0Coupe);
          return;
          }
       }
@@ -564,10 +519,8 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
         }
       }
 
-  if (z != NULL)
-    {
-    free(z);
-    }
+  free(z);
+  free(p0Coupe);
   xc.statuts[AXE_Y] = FALSE;
   xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
   UnSetCurseur(fenetreCoupe);

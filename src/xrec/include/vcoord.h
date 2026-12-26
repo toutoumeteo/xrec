@@ -17,11 +17,13 @@
 #define VC_REF_LS_ABSENTE       4  /* P0LS absent (coordonnee SLEVE) */
 #define VC_NIVEAU_INCONNU       5  /* ip1 absent du descripteur */
 #define VC_ERREUR_LECTURE       6  /* Lecture ou allocation impossible */
+#define VC_AVERT_GRILLE         7  /* Avertissement seulement : voir grilleDifferente */
 
 typedef struct
 {
   vgrid_descriptor *vgd;
   int  vcode;
+  int  grilleDifferente;      /* Le !! utilise n'est pas celui de la grille du champ */
   char ref[VGD_LEN_RFLD];     /* Champ de reference, normalement P0 */
   char refLS[VGD_LEN_RFLS];   /* Champ de grande echelle ; vide si inutilise */
 } _VCoord;
@@ -31,12 +33,21 @@ typedef struct
 int  VCoordLire(_VCoord *vc, int iun, int kind, char grtyp, int ig1, int ig2);
 
 /* Lit P0, et P0LS au besoin, sur la grille source (hPa). *p0 et *p0ls sont
-   alloues ici et doivent etre liberes par l'appelant ; *p0ls peut etre NULL. */
+   alloues ici et doivent etre liberes par l'appelant ; *p0ls peut etre NULL.
+   *cleP0 est la cle de P0. */
 int  VCoordLireRef(_VCoord *vc, int iun, int datev, char *etiket, int ip2, int ip3, char *typvar,
-                   float **p0, float **p0ls, int *ni, int *nj);
+                   float **p0, float **p0ls, int *ni, int *nj, int *cleP0);
 
 /* pres[k*npts + i] : pression (hPa) au point i, pour le niveau ip1s[k]. */
 int  VCoordPressions(_VCoord *vc, int npts, int nk, int *ip1s, float *p0, float *p0ls, float *pres);
+
+/* Position verticale, en indices de niveaux (1 a nk), de chaque pixel d'une coupe
+   en pression. x et y ont largeur*hauteur valeurs ; les axes vont de xdeb a xfin
+   et de ydeb a yfin (hPa), selon log(p) si logarithmique != 0. pres[k*ni + i]
+   doit etre monotone en k, dans un sens ou l'autre. y vaut 0 sous la surface, et
+   s'arrete au niveau le plus proche hors des niveaux du champ. */
+void VCoordPixels(float *x, float *y, int largeur, int hauteur, float xdeb, float ydeb, float xfin, float yfin,
+                  int logarithmique, float *pres, float *p0, int ni, int nk);
 
 void VCoordLiberer(_VCoord *vc);
 

@@ -627,7 +627,10 @@ void c_wglstl(float *z, int ni,int nj, int mdeb,int ndeb,int mfin,int nfin, floa
 unsigned char  InvertChar(unsigned char nombre);
 int  compact_mask(unsigned int *dest, int *src, int npts);
 void courbe(float x[], float y[], int npts, float xmin, float xmax, float ymin, float ymax, float *intX, float *intY, int nbIntX, int nbIntY, int axeXRenverse, int axeYRenverse, int i1, int j1, int i2, int j2);
-float cp_hyb(float psurf, float hyb, float ptop, float pref, float rcoef);
+void CoupePresLiberer(_Champ *champ);
+void CoupePresVerifier();
+float *CoupePresCalculer(_Champ *champ, float *p0Coupe);
+void PcpForcerCoordNative();
 void draw_logo(int idebut, int jdebut, int width, int height, char bits[], int fore);
 void draw_rec_version();
 void draw_rpn_logo();
@@ -696,8 +699,6 @@ void xrecGetCurrentMinMax(float *min, float *max, int mode);
 unsigned int x_wglcolfs_fst(float *cols, unsigned int *pixels, int n);
 
 void f77name(aminmax)(float *rmin, float *rmax, float *fld, int* ni, int *nj);
-void f77name(ij2xy_warp)(float *x, float *y, float *eta, float *p0, float *ptop, float *pref, float *rcoef, int *coord, int *ni, int *nj, int *ideb, int *jdeb, int *ifin, int *jfin, float *xdeb, float *ydeb, float *xfin, float *yfin);
-void f77name(ij2xy_warp_r)(float *x, float *y, float *eta, float *p0, float *ptop, float *pref, float *rcoef, int *coord, int *ni, int *nj, int *ideb, int *jdeb, int *ifin, int *jfin, float *xdeb, float *ydeb, float *xfin, float *yfin);
 int FlusherTousLesEvenements(void);
 
 void SetLabFontSize(int size);

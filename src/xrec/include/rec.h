@@ -246,6 +246,7 @@ typedef struct
   float *fld2d, *uvwtang2d,*uvwnorm2d,*ww2d,*uvw2d,*other2d;
   float *x, *y, *montagnes;
   float *ligneMontagnes;
+  struct _PresCoupe *pression;   /* Voir pres_coupe.c */
 } _CoupeVerticale;
 
 

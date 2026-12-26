@@ -2502,6 +2502,7 @@ void RedessinerFenetreCoupe()
       return;
       }
 
+   CoupePresVerifier();
    AfficherBoutonAnnulation();
 
    CoupeMgrSetMinMax();

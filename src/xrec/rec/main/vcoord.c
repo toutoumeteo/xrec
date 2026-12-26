@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include <rmn.h>
 #include <vcoord.h>
 
@@ -33,7 +34,12 @@ static char *messages[][2] = {
    "Cannot compute pressure:\nsome levels of the field are missing\nfrom the vertical descriptor (!!)."},
 
   {"Impossible de calculer la pression :\nerreur de lecture ou manque de memoire.",
-   "Cannot compute pressure:\nread error or not enough memory."}
+   "Cannot compute pressure:\nread error or not enough memory."},
+
+  {"Attention : le descripteur vertical (!!) du fichier\nn'est pas associe a la grille de ce champ.\n\n"
+   "La pression est calculee avec ce descripteur.\nVerifiez que c'est le bon.",
+   "Warning: the vertical descriptor (!!) in the file\nis not linked to the grid of this field.\n\n"
+   "Pressure is computed with this descriptor.\nPlease check that it is the right one."}
 };
 
 char *VCoordMessage(int code, int langue)
@@ -50,9 +56,20 @@ void VCoordLiberer(_VCoord *vc)
   memset(vc, 0, sizeof(_VCoord));
 }
 
-int VCoordLire(_VCoord *vc, int iun, int kind, char grtyp, int ig1, int ig2)
+/* L'option REDUCTION32 de librmn, activee par xrec, fait lire en 32 bits les
+   champs de 64 bits. Retourne l'ancienne valeur, a retablir ensuite. */
+static int ChangerReduction32(int valeur)
+{
+  int ancienne = c_fstopl("REDUCTION32", 0, 2);
+
+  c_fstopl("REDUCTION32", valeur, 0);
+  return ancienne;
+}
+
+static int LireDescripteur(_VCoord *vc, int iun, int kind, char grtyp, int ig1, int ig2)
 {
   int ier = VGD_ERROR;
+  int ni, nj, nk;
   int grilleLiee = (grtyp == 'Z' || grtyp == '#' || grtyp == 'Y' || grtyp == 'U');
 
   memset(vc, 0, sizeof(_VCoord));
@@ -75,6 +92,9 @@ int VCoordLire(_VCoord *vc, int iun, int kind, char grtyp, int ig1, int ig2)
   if (ier != VGD_OK)
     {
     ier = Cvgd_new_read3(&vc->vgd, iun, -1, " ", -1, -1, -1, kind, -1, 1);
+
+    /* Avec l'ancien encodage, il n'y a pas de lien avec la grille a verifier. */
+    vc->grilleDifferente = (grilleLiee && c_fstinf(iun, &ni, &nj, &nk, -1, " ", -1, -1, -1, " ", "!!") >= 0);
     }
 
   if (ier != VGD_OK || Cvgd_get_int(vc->vgd, "VCOD", &vc->vcode, 1) != VGD_OK
@@ -100,19 +120,34 @@ int VCoordLire(_VCoord *vc, int iun, int kind, char grtyp, int ig1, int ig2)
   return VC_OK;
 }
 
-static int LireChamp(int iun, int datev, char *etiket, int ip2, int ip3, char *typvar, char *nomvar,
-                     float **fld, int *ni, int *nj, int codeAbsent)
+int VCoordLire(_VCoord *vc, int iun, int kind, char grtyp, int ig1, int ig2)
 {
-  int cle, nk;
+  int code, reduction;
+
+  /* La table du !! doit etre lue en 64 bits. */
+  reduction = ChangerReduction32(0);
+  code = LireDescripteur(vc, iun, kind, grtyp, ig1, ig2);
+  ChangerReduction32(reduction);
+  return code;
+}
+
+static int LireChamp(int iun, int datev, char *etiket, int ip2, int ip3, char *typvar, char *nomvar,
+                     float **fld, int *ni, int *nj, int *cleFld, int codeAbsent)
+{
+  int cle, nk, reduction, ier;
 
   *fld = NULL;
   cle = c_fstinf(iun, ni, nj, &nk, datev, etiket, -1, ip2, ip3, typvar, nomvar);
   if (cle < 0) return codeAbsent;
+  *cleFld = cle;
 
   *fld = (float *) malloc((size_t)*ni * *nj * nk * sizeof(float));
   if (*fld == NULL) return VC_ERREUR_LECTURE;
 
-  if (c_fstluk((void *)*fld, cle, ni, nj, &nk) < 0)
+  reduction = ChangerReduction32(1);
+  ier = c_fstluk((void *)*fld, cle, ni, nj, &nk);
+  ChangerReduction32(reduction);
+  if (ier < 0)
     {
     free(*fld);
     *fld = NULL;
@@ -122,15 +157,15 @@ static int LireChamp(int iun, int datev, char *etiket, int ip2, int ip3, char *t
 }
 
 int VCoordLireRef(_VCoord *vc, int iun, int datev, char *etiket, int ip2, int ip3, char *typvar,
-                  float **p0, float **p0ls, int *ni, int *nj)
+                  float **p0, float **p0ls, int *ni, int *nj, int *cleP0)
 {
-  int code, niLS, njLS;
+  int code, niLS, njLS, cleLS;
 
   *p0ls = NULL;
-  code = LireChamp(iun, datev, etiket, ip2, ip3, typvar, vc->ref, p0, ni, nj, VC_REF_ABSENTE);
+  code = LireChamp(iun, datev, etiket, ip2, ip3, typvar, vc->ref, p0, ni, nj, cleP0, VC_REF_ABSENTE);
   if (code != VC_OK || vc->refLS[0] == '\0') return code;
 
-  code = LireChamp(iun, datev, etiket, ip2, ip3, typvar, vc->refLS, p0ls, &niLS, &njLS, VC_REF_LS_ABSENTE);
+  code = LireChamp(iun, datev, etiket, ip2, ip3, typvar, vc->refLS, p0ls, &niLS, &njLS, &cleLS, VC_REF_LS_ABSENTE);
   if (code == VC_OK && (niLS != *ni || njLS != *nj)) code = VC_ERREUR_LECTURE;
 
   if (code != VC_OK)
@@ -172,4 +207,70 @@ int VCoordPressions(_VCoord *vc, int npts, int nk, int *ip1s, float *p0, float *
 
   for (i=0; i < n; i++) pres[i] *= 0.01f;
   return VC_OK;
+}
+
+void VCoordPixels(float *x, float *y, int largeur, int hauteur, float xdeb, float ydeb, float xfin, float yfin,
+                  int logarithmique, float *pres, float *p0, int ni, int nk)
+{
+  int i, j, k, ix, haut, bas, sens;
+  float dx, xx, psurf, p, frac;
+  float y1 = logarithmique ? logf(ydeb) : ydeb;
+  float y2 = logarithmique ? logf(yfin) : yfin;
+  float *col = (float *) malloc(nk * sizeof(float));
+
+  if (col == NULL)
+    {
+    memset(x, 0, (size_t)largeur * hauteur * sizeof(float));
+    memset(y, 0, (size_t)largeur * hauteur * sizeof(float));
+    return;
+    }
+
+  /* bas et haut : premier et dernier niveau en montant dans l'atmosphere */
+  bas  = (pres[0] >= pres[(size_t)(nk-1)*ni]) ? 0 : nk-1;
+  haut = nk-1 - bas;
+  sens = (bas == 0) ? 1 : -1;
+
+  for (i=0; i < largeur; i++)
+    {
+    xx = xdeb + (largeur > 1 ? (xfin-xdeb) * i / (largeur-1) : 0.0f);
+    ix = (int)xx;
+    ix = ix < 1 ? 1 : (ix > ni-1 ? ni-1 : ix);
+    dx = xx - ix;
+
+    psurf = p0[ix-1] + (p0[ix]-p0[ix-1])*dx;
+    if (logarithmique) psurf = logf(psurf);
+    for (k=0; k < nk; k++)
+      {
+      col[k] = pres[(size_t)k*ni + ix-1] + (pres[(size_t)k*ni + ix] - pres[(size_t)k*ni + ix-1])*dx;
+      if (logarithmique) col[k] = logf(col[k]);
+      }
+
+    k = bas;
+    for (j=0; j < hauteur; j++)
+      {
+      p = y1 + (hauteur > 1 ? (y2-y1) * j / (hauteur-1) : 0.0f);
+      x[(size_t)j*largeur + i] = xx;
+
+      if (p > psurf)
+        {
+        y[(size_t)j*largeur + i] = 0.0f;
+        continue;
+        }
+
+      /* p varie peu d'un pixel a l'autre : on repart du dernier intervalle. */
+      while (k != bas  && p > col[k]) k -= sens;
+      while (k != haut && p <= col[k+sens]) k += sens;
+
+      if (k == haut || p >= col[k])
+        {
+        frac = 0.0f;
+        }
+      else
+        {
+        frac = (col[k] - p) / (col[k] - col[k+sens]);
+        }
+      y[(size_t)j*largeur + i] = (float)(k+1) + sens*frac;
+      }
+    }
+  free(col);
 }
