@@ -338,7 +338,7 @@ void FldMgrFreeCoupeFlds(_Champ *champ)
   if (champ->coupe.nbNiveauxCoupe == 0)
       return;
 
-  CoupePresLiberer(champ);
+  CoupeVCoordLiberer(champ);
 
   free(champ->coupe.x);
   free(champ->coupe.y);
@@ -951,7 +951,7 @@ int FldMgrLoadVerticalXSection()
     {
     if (champsACharger[n] == 1)
       {
-      CoupePresLiberer(&fmflds[n]);
+      CoupeVCoordLiberer(&fmflds[n]);
       if (fmflds[n].coupe.montagnes != NULL)
         {
         free(fmflds[n].coupe.montagnes);
@@ -2450,7 +2450,7 @@ int FldMgrPreparerTopo()
   for (n=0; n < nbChampsActifs; n++)
     {
     FldMgrGetChamp(&champ,n);
-    if (CoupePresActive(champ)) continue;   /* Voir AfficherTopoPression */
+    if (CoupeVCoordActive(champ)) continue;   /* Voir AfficherTopoVCoord */
     FldMgrGetFstPrm(champ);
     ier = GetSurfacePressure(champ);
 

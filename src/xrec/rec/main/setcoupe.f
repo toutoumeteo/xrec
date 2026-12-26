@@ -38,6 +38,12 @@
       CALL XAUTOSET("SZCR", 10)
       return
       end
+      subroutine setprofh()
+C     Hauteurs en metres : sans decimales, pour 100000 m en echelle log
+      implicit none
+      CALL XAUTOLAB('(F8.2)','(F8.0)',8,8,0)
+      return
+      end
       subroutine setprof2()
       implicit none
       CALL XDISPLA(0,2,0)

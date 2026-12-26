@@ -239,7 +239,7 @@ Widget                 pcpSensEchelle;
 Widget                   pcpCroissante, pcpDecroissante;
 Widget               pcpFrameVertCoord;
 Widget                 pcpVertCoord;
-Widget                   pcpNativeCoord, pcpPresCoord;
+Widget                   pcpNativeCoord, pcpPresCoord, pcpHeightCoord;
 Widget         pcpFormeLimiteX;
 Widget           pcpLabelLimiteX;
 Widget           pcpFrameTypeLimiteX;
@@ -266,6 +266,7 @@ extern float cx1, cy1, cx2, cy2;
 
 static float scanIncrement = 0.01;
 static int selectVertCoord = NATIVE_VCOORD;
+static int sensAvantHauteur = DECROISSANTE;
 static float lastcx1, lastcy1, lastcx2, lastcy2;
 int lastEvent = NIL;
 int statutCoupe = FALSE;
@@ -319,6 +320,7 @@ char *labelEchelleDecroissante[] = {"Decroissante", "Reversed"};
 
 char *labelNativeVerticalCoord[] = {"Native", "Native"};
 char *labelPressVerticalCoord[]  = {"Pression", "Pressure"};
+char *labelHeightVerticalCoord[] = {"Hauteur", "Height"};
 char *labelChoixVertCoord[]      = {"Coord. vert.", "Vert. Coord."};
 
 char *labelLimiteX[] = {"Limites Champ", "Field Limits"};
@@ -604,6 +606,15 @@ void InitPanneauCoupe()
    pcpPresCoord = (Widget)XmCreateToggleButton(pcpVertCoord, labelPressVerticalCoord[lng], args, i);
    XtAddCallback(pcpPresCoord, XmNvalueChangedCallback, PcpSetPresVertCoord, NULL);
    XtManageChild(pcpPresCoord);
+
+   i = 0;
+   XtSetArg(args[i], XmNvisibleWhenOff, False); i++;
+   XtSetArg(args[i], XmNmarginHeight, 0); i++;
+   XtSetArg(args[i], XmNmarginBottom, 0); i++;
+   XtSetArg(args[i], XmNmarginTop, 0); i++;
+   pcpHeightCoord = (Widget)XmCreateToggleButton(pcpVertCoord, labelHeightVerticalCoord[lng], args, i);
+   XtAddCallback(pcpHeightCoord, XmNvalueChangedCallback, PcpSetHeightVertCoord, NULL);
+   XtManageChild(pcpHeightCoord);
    
 
 /**
@@ -1702,13 +1713,41 @@ void PcpSetIncrement(Widget w, XtPointer client_data, XtPointer call_data)
   return;
 }
 
+/* Change la coordonnee verticale, et le sens de l'echelle au besoin : le sol est
+   en bas quand la pression decroit, mais quand la hauteur croit. Le sens que
+   l'usager avait choisi est retabli quand on quitte les hauteurs. */
+static void ChangerVertCoord(int coord)
+{
+  if (coord == HEIGHT_VCOORD && selectVertCoord != HEIGHT_VCOORD)
+    {
+    sensAvantHauteur = sensEchelle;
+    sensEchelle = CROISSANTE;
+    }
+  else if (coord != HEIGHT_VCOORD && selectVertCoord == HEIGHT_VCOORD)
+    {
+    sensEchelle = sensAvantHauteur;
+    }
+  selectVertCoord = coord;
+
+  if (pcpTopLevel != NULL)
+    {
+    XmToggleButtonSetState(pcpCroissante,   sensEchelle == CROISSANTE,   False);
+    XmToggleButtonSetState(pcpDecroissante, sensEchelle == DECROISSANTE, False);
+    XmToggleButtonSetState(pcpNativeCoord,  coord == NATIVE_VCOORD, False);
+    XmToggleButtonSetState(pcpPresCoord,    coord == PRES_VCOORD,   False);
+    XmToggleButtonSetState(pcpHeightCoord,  coord == HEIGHT_VCOORD, False);
+    }
+}
+
 void PcpSetPresVertCoord(Widget w, XtPointer client_data, XtPointer call_data)
 {
   int i, lng, nbChampsActifs;
   _Champ *champ;
-  Arg args[2];
-  int pasCapable;
+  int pasCapable, ancienne = selectVertCoord;
   
+  /* Appele aussi quand un autre bouton est choisi */
+  if (!XmToggleButtonGetState(w)) return;
+
   pasCapable = 0;
   lng = c_getulng();
   nbChampsActifs = FldMgrGetNbChampsActifs();
@@ -1730,40 +1769,36 @@ void PcpSetPresVertCoord(Widget w, XtPointer client_data, XtPointer call_data)
   if (pasCapable == 1)
     {
     MessageAvertissement(lblPasCapableEnMetres[lng], AVERTISSEMENT);
-    i = 0;
-    XtSetArg(args[i], XmNset, False); i++;
-    XtSetValues(w, args, i);
-    i = 0;
-    XtSetArg(args[i], XmNset, True); i++;
-    XtSetValues(pcpNativeCoord, args, i);
-
+    ChangerVertCoord(NATIVE_VCOORD);
+    if (ancienne != NATIVE_VCOORD) RedessinerFenetreCoupe();
     }
   else
     {
-    selectVertCoord = PRES_VCOORD;
-    if (XmToggleButtonGetState(w))
-        RedessinerFenetreCoupe();
+    ChangerVertCoord(PRES_VCOORD);
+    RedessinerFenetreCoupe();
     }
   return;
 }
 
+/* Les coordonnees non supportees sont signalees par CoupeVCoordVerifier. */
+void PcpSetHeightVertCoord(Widget w, XtPointer client_data, XtPointer call_data)
+{
+  if (!XmToggleButtonGetState(w)) return;
+  ChangerVertCoord(HEIGHT_VCOORD);
+  RedessinerFenetreCoupe();
+}
+
 void PcpSetNativeVertCoord(Widget w, XtPointer client_data, XtPointer call_data)
 {
-  selectVertCoord = NATIVE_VCOORD;
-   if (XmToggleButtonGetState(w))
-      RedessinerFenetreCoupe();
-  return;
+  if (!XmToggleButtonGetState(w)) return;
+  ChangerVertCoord(NATIVE_VCOORD);
+  RedessinerFenetreCoupe();
 }
 
 /* Revient a la coordonnee native, et ajuste les boutons du panneau s'il existe. */
 void PcpForcerCoordNative()
 {
-  selectVertCoord = NATIVE_VCOORD;
-  if (pcpNativeCoord != NULL && pcpPresCoord != NULL)
-    {
-    XmToggleButtonSetState(pcpPresCoord, False, False);
-    XmToggleButtonSetState(pcpNativeCoord, True, False);
-    }
+  ChangerVertCoord(NATIVE_VCOORD);
 }
 
 int GetSelectedVertCoord()

@@ -172,7 +172,7 @@ int PreparerCoupe(float cx1, float cy1, float cx2, float cy2)
       c_wglsetw(fenetreCoupe);
       }
    
-   CoupePresVerifier();
+   CoupeVCoordVerifier();
    CoupeMgrSetMinMax();
    CoupeMgrSetUVWMinMax();
 
@@ -246,9 +246,10 @@ void AfficherProfilCoupe(float xx, float yy)
 
    sprintf(titrex, "$");
    sprintf(titrey, "$");
-   if (CoupePresActive(champ))
+   if (CoupeVCoordActive(champ))
     {
-    f77name(setprof1)(&champ->coupe.niveauPresMin, &champ->coupe.niveauPresMax,&echelle,titrex,titrey, (F2Cl) 0,(F2Cl) 0);
+    f77name(setprof1)(&champ->coupe.niveauVCoordMin, &champ->coupe.niveauVCoordMax,&echelle,titrex,titrey, (F2Cl) 0,(F2Cl) 0);
+    if (GetSelectedVertCoord() == HEIGHT_VCOORD) f77name(setprofh)();
     }
    else
     {
@@ -266,7 +267,7 @@ void AfficherProfilCoupe(float xx, float yy)
       FldMgrGetChamp(&champ, i);
       }
 
-/*   if (CoupePresActive(champ))
+/*   if (CoupeVCoordActive(champ))
     {
      niveauxCoupePres = 
      f77name(xezxy)(champ->coupe.fld2d, champ->coupe.niveauxCoupePres, &zero, titre, 0);
@@ -308,9 +309,9 @@ void AfficherProfilCoupe(float xx, float yy)
         trace = (op == NO_OP || 0 == n%2);
         if (trace)
           {
-          if (CoupePresActive(champ))
+          if (CoupeVCoordActive(champ))
             {
-            pres = CoupePresCalculer(champ, NULL);
+            pres = CoupeVCoordCalculer(champ, NULL);
             if (pres != NULL)
               {
               c_wglxai(&i1, &j1, valeurs[n][0]/champ->facteur, pres[0]);
@@ -759,7 +760,7 @@ void CoupeMgrSetMinMaxCoupe()
         {
         case AUTO_LEVELS:
         FldMgrGetChamp(&champ, 0);        
-        switch (CoupePresActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
+        switch (CoupeVCoordActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
           {
           case SIGMA:
           case HYBRIDE:
@@ -771,8 +772,9 @@ void CoupeMgrSetMinMaxCoupe()
             break;
             
             case PRES_VCOORD:
-            grafMinY = champ->coupe.niveauPresMin;
-            grafMaxY = champ->coupe.niveauPresMax;
+            case HEIGHT_VCOORD:
+            grafMinY = champ->coupe.niveauVCoordMin;
+            grafMaxY = champ->coupe.niveauVCoordMax;
             break;
             }
           break;
@@ -795,6 +797,8 @@ void CoupeMgrSetMinMaxCoupe()
         break;
         }
               
+      CoupeVCoordLimiterLog(&grafMinY);
+
       i = 0;
       XtSetArg(args[i], XmNvalue, tempStr); i++;
 
@@ -916,7 +920,7 @@ void CoupeMgrSetUVWMinMax()
    switch (calculMinMax_X)
       {
       case AUTO_PROFIL:
-      switch (CoupePresActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
+      switch (CoupeVCoordActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
         {
         case SIGMA:
         case HYBRIDE:
@@ -928,8 +932,9 @@ void CoupeMgrSetUVWMinMax()
           break;
           
           case PRES_VCOORD:
-          grafMinY = champ->coupe.niveauPresMin;
-          grafMaxY = champ->coupe.niveauPresMax;
+          case HEIGHT_VCOORD:
+          grafMinY = champ->coupe.niveauVCoordMin;
+          grafMaxY = champ->coupe.niveauVCoordMax;
           break;
           }
         break;
@@ -986,7 +991,7 @@ void CoupeMgrSetUVWMinMax()
     break;
     
     case AUTO_GRILLES:
-    switch (CoupePresActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
+    switch (CoupeVCoordActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
       {
       case SIGMA:
       case HYBRIDE:
@@ -998,8 +1003,9 @@ void CoupeMgrSetUVWMinMax()
         break;
         
         case PRES_VCOORD:
-        grafMinY = champ->coupe.niveauPresMin;
-        grafMaxY = champ->coupe.niveauPresMax;
+        case HEIGHT_VCOORD:
+        grafMinY = champ->coupe.niveauVCoordMin;
+        grafMaxY = champ->coupe.niveauVCoordMax;
         break;
         }
       break;
@@ -1040,6 +1046,8 @@ void CoupeMgrSetUVWMinMax()
     break;
     }
    
+   CoupeVCoordLimiterLog(&grafMinY);
+
    i = 0;
    XtSetArg(args[i], XmNvalue, tempStr); i++;
    

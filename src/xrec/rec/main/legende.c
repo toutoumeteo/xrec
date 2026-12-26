@@ -950,21 +950,63 @@ void AfficherLegendeCoupe2(_Champ champ)
 **/
 
 
-static void GraduerPression(float pres, int niCoupe, int largeurStr, int hauteurStr)
+/* Graduation en pression ou en hauteur */
+static void Graduer(float niveau, int niCoupe, int largeurStr, int hauteurStr)
 {
    int i1, j1;
    char strNiveau[16];
 
-   c_wglxai(&i1, &j1, 1.0, pres);
+   c_wglxai(&i1, &j1, 1.0, niveau);
    if (j1 <= (viewp.vj1-10) || j1 >= (viewp.vj2+10)) return;
 
-   sprintf(strNiveau, pres < 1.0 ? "%4.4g" : "%4.0f", pres);
+   sprintf(strNiveau, niveau != 0.0 && fabs(niveau) < 1.0 ? "%4.4g" : "%4.0f", niveau);
    c_wglpsi(i1 - largeurStr - 8, j1 - hauteurStr/2, strNiveau, strlen(strNiveau), AttrMgrGetFontSizeLegend(), 0, 0);
    c_wglmvi(i1,j1);
    c_wgldri(i1+10, j1);
-   c_wglxai(&i1, &j1, (float)niCoupe, pres);
+   c_wglxai(&i1, &j1, (float)niCoupe, niveau);
    c_wglmvi(i1-10,j1);
    c_wgldri(i1,j1);
+   }
+
+/* Graduations rondes : une dizaine en echelle lineaire, et 1, 2, 5 fois chaque
+   puissance de 10 en echelle logarithmique. */
+static void GraduerHauteurs(float nivMin, float nivMax, int niCoupe, int largeurStr, int hauteurStr)
+{
+   static float mantisses[] = {1.0, 2.0, 5.0};
+   float decade, intervalle;
+   int i;
+
+   if (nivMin > nivMax)
+      {
+      decade = nivMin;
+      nivMin = nivMax;
+      nivMax = decade;
+      }
+   if (!(nivMax > nivMin)) return;
+
+   if (c_wglgmod() != 1)
+      {
+      for (decade = 1.0; decade <= nivMax; decade *= 10.0)
+         {
+         for (i=0; i < 3; i++)
+            {
+            if (decade*mantisses[i] >= nivMin*0.9999 && decade*mantisses[i] <= nivMax*1.0001)
+               Graduer(decade*mantisses[i], niCoupe, largeurStr, hauteurStr);
+            }
+         }
+      return;
+      }
+
+   decade = pow(10.0, floor(log10((nivMax - nivMin) / 12.0)));
+   intervalle = 10.0*decade;
+   for (i=2; i >= 0; i--)
+      {
+      if ((nivMax - nivMin) / (mantisses[i]*decade) <= 12.0) intervalle = mantisses[i]*decade;
+      }
+   for (i = (int)ceil(nivMin/intervalle - 0.001); i*intervalle <= nivMax + 0.001*intervalle; i++)
+      {
+      Graduer(i*intervalle, niCoupe, largeurStr, hauteurStr);
+      }
    }
 
 void AfficherAxeY(_Champ champ)
@@ -1008,7 +1050,7 @@ void AfficherAxeY(_Champ champ)
       
       c_wglfsz(14);
       c_wglfsz(AttrMgrGetFontSizeLegend());
-      if (champ.coordonneeVerticale == SIGMA || champ.coordonneeVerticale == HYBRIDE || CoupePresActive(&champ))
+      if (champ.coordonneeVerticale == SIGMA || champ.coordonneeVerticale == HYBRIDE || CoupeVCoordActive(&champ))
         {
         switch (selectedVertCoord)
           {
@@ -1032,14 +1074,19 @@ void AfficherAxeY(_Champ champ)
             }
             break;
             
+          case HEIGHT_VCOORD:
+          CoupeMgrGetLimites(&valMin, &valMax, &nivMin, &nivMax);
+          GraduerHauteurs(nivMin, nivMax, champ.coupe.niCoupe, largeurStr, hauteurStr);
+          break;
+
           case PRES_VCOORD:
-          presMin = champ.coupe.niveauPresMin;
-          presMax = champ.coupe.niveauPresMax;
+          presMin = champ.coupe.niveauVCoordMin;
+          presMax = champ.coupe.niveauVCoordMax;
           AjusterMinMax(&presMin, &presMax, 1.0, 50.0);
           if (presMax > 1000.0) presMax = 1000.0;
           for (pres = presMax; pres >= presMin; pres -= 50.0)
             {
-            GraduerPression(pres, champ.coupe.niCoupe, largeurStr, hauteurStr);
+            Graduer(pres, champ.coupe.niCoupe, largeurStr, hauteurStr);
             }
 
           /* En echelle logarithmique, les pressions sous 50 hPa occupent une grande
@@ -1052,7 +1099,7 @@ void AfficherAxeY(_Champ champ)
               for (i=0; i < 3; i++)
                 {
                 pres = decade * mantisses[i];
-                if (pres < 50.0 && pres >= nivMin*0.9999) GraduerPression(pres, champ.coupe.niCoupe, largeurStr, hauteurStr);
+                if (pres < 50.0 && pres >= nivMin*0.9999) Graduer(pres, champ.coupe.niCoupe, largeurStr, hauteurStr);
                 }
               }
             }

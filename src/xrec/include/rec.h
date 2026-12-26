@@ -222,7 +222,8 @@ typedef struct
   int   cleRef;
   int   niCoupe, njCoupe, niMaxCoupe;
   float xmin, ymin, xmax, ymax;
-  float niveauMin,niveauMax,niveauPresMin,niveauPresMax;
+  float niveauMin,niveauMax;
+  float niveauVCoordMin,niveauVCoordMax;   /* en pression ou en hauteur, selon la coordonnee choisie */
   float FLDmin3d[5],FLDmax3d[5];
   float UUmin3d[5],UUmax3d[5];
   float VVmin3d[5],VVmax3d[5];
@@ -247,7 +248,7 @@ typedef struct
   float *fld2d, *uvwtang2d,*uvwnorm2d,*ww2d,*uvw2d,*other2d;
   float *x, *y, *montagnes;
   float *ligneMontagnes;
-  struct _PresCoupe *pression;   /* Voir pres_coupe.c */
+  struct _CoupeVCoord *vcoord;   /* Voir coupe_vcoord.c */
 } _CoupeVerticale;
 
 

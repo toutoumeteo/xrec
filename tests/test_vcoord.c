@@ -11,9 +11,15 @@
    test_vcoord <fichier> grille <kind>
        Verifie l'avertissement quand le !! n'est pas celui de la grille.
 
-   test_vcoord <fichier> hauteur <nomvar> <nb de PX absents attendu> [nb de PX a effacer]
-       Coordonnees 21xxx : cherche PX pour tous les niveaux de nomvar, apres en
-       avoir efface au besoin, et verifie son usage comme matrice de pression.
+   test_vcoord <fichier> gz 21
+       Compare les hauteurs calculees au champ GZ, produit par le modele.
+
+   test_vcoord <fichier> fourni <PX|GZ> <kind> <nomvar> <nb d'absents attendu> [nb a effacer]
+       Cherche PX ou GZ pour tous les niveaux de nomvar, apres en avoir efface au
+       besoin, et verifie son usage comme matrice de pression ou de hauteur.
+
+   test_vcoord <fichier> topo <date|MELS>
+       Coordonnees 21xxx, avec un champ d'une autre date que ME. MELS : sans MELS.
 
    <fichier> est relatif a $ECCI_DATA_DIR/vgrid/b_6.5/data. Retourne 77 (test
    saute) si les donnees ne sont pas disponibles. */
@@ -30,6 +36,7 @@
 #define SAUTE 77
 #define MAX_CLES 1000
 #define TOLERANCE 0.01   /* hPa */
+#define TOLERANCE_M 0.1  /* m, precision de GZ dans les fichiers */
 
 typedef struct { int datev, ni, nj, ip1, ip2, ip3, ig1, ig2; char typvar[3], nomvar[5], etiket[13], grtyp[2]; } _Prm;
 
@@ -81,8 +88,8 @@ static int Chercher(int iun, char *nomvar, int kind, int *cles)
 /* Meme suite d'appels que celle prevue pour une coupe */
 static int Calculer(int iun, int *cles, int nk, int kind, float **pres, int *npts, _VCoord *vc)
 {
-  int code, k, ni, nj, cleP0, ip1s[MAX_CLES];
-  float *p0 = NULL, *p0ls = NULL;
+  int code, k, ni, nj, cleRef, ip1s[MAX_CLES];
+  float *ref = NULL, *refLS = NULL;
   _Prm p;
 
   *pres = NULL;
@@ -90,7 +97,7 @@ static int Calculer(int iun, int *cles, int nk, int kind, float **pres, int *npt
   code = VCoordLire(vc, iun, kind, p.grtyp[0], p.ig1, p.ig2);
   if (code != VC_OK) return code;
 
-  code = VCoordLireRef(vc, iun, p.datev, p.etiket, p.ip2, p.ip3, p.typvar, &p0, &p0ls, &ni, &nj, &cleP0);
+  code = VCoordLireRef(vc, iun, p.datev, p.etiket, p.ip2, p.ip3, p.typvar, &ref, &refLS, &ni, &nj, &cleRef);
   if (code != VC_OK) return code;
 
   for (k=0; k < nk; k++)
@@ -100,56 +107,61 @@ static int Calculer(int iun, int *cles, int nk, int kind, float **pres, int *npt
     }
   *npts = ni * nj;
   *pres = (float *) malloc((size_t)*npts * nk * sizeof(float));
-  code = VCoordPressions(vc, *npts, nk, ip1s, p0, p0ls, *pres);
+  code = VCoordNiveaux(vc, *npts, nk, ip1s, ref, refLS, *pres);
 
   /* Un niveau etranger au descripteur doit etre refuse. */
   if (code == VC_OK)
     {
     int ip1Inconnu = Ip1(0.123456f, kind);
     float *bidon = (float *) malloc((size_t)*npts * sizeof(float));
-    if (VCoordPressions(vc, *npts, 1, &ip1Inconnu, p0, p0ls, bidon) != VC_NIVEAU_INCONNU)
+    if (VCoordNiveaux(vc, *npts, 1, &ip1Inconnu, ref, refLS, bidon) != VC_NIVEAU_INCONNU)
       {
       printf("ERREUR: niveau inconnu accepte\n");
       code = -1;
       }
     free(bidon);
     }
-  free(p0);
-  free(p0ls);
+  free(ref);
+  free(refLS);
   return code;
 }
 
-/* Un champ egal a la pression (ou a son log) sur les niveaux doit redonner
-   l'axe des pressions une fois interpole aux pixels. */
-static int TestPixels(float *pres, int npts, int nk)
+/* Un champ egal a la pression ou a la hauteur (ou a son log) sur les niveaux doit
+   redonner l'axe une fois interpole aux pixels. */
+static int TestPixels(float *pres, int npts, int nk, int hauteurs)
 {
   enum { NI = 5, L = 41, H = 301 };
   int i, j, k, m, lg, inv, ix, iy, verifies = 0, statut = 0;
   int ordre[MAX_CLES];   /* du plus bas au plus haut dans l'atmosphere */
   float x[L*H], y[L*H], p0[NI], *z = (float *) malloc(NI * nk * sizeof(float));
-  float ydeb = 1060.0f, yfin;
+  float ydeb = hauteurs ? 5.0f : 1060.0f, yfin;
+  double sg = hauteurs ? -1.0 : 1.0;   /* pour que sg*p diminue toujours en montant */
   double p, dx, dy, v, v1, v2, psurf, bas, haut, err, errMax = 0.0;
 
   for (k=0; k < nk; k++)
     {
-    for (m=k; m > 0 && pres[(size_t)k*npts] > pres[(size_t)ordre[m-1]*npts]; m--) ordre[m] = ordre[m-1];
+    for (m=k; m > 0 && sg*pres[(size_t)k*npts] > sg*pres[(size_t)ordre[m-1]*npts]; m--) ordre[m] = ordre[m-1];
     ordre[m] = k;
     }
-  yfin = 0.5f*pres[(size_t)ordre[nk-1]*npts];
+  yfin = (hauteurs ? 1.5f : 0.5f)*pres[(size_t)ordre[nk-1]*npts];
 
   for (inv=0; inv < 2; inv++)
     {
     for (k=0; k < nk; k++)
       for (i=0; i < NI; i++)
-        z[(inv ? nk-1-k : k)*NI + i] = pres[(size_t)ordre[k]*npts + i*(npts/NI)];
-    for (i=0; i < NI; i++) p0[i] = z[(inv ? nk-1 : 0)*NI + i] + 1.0f;
+        {
+        v = pres[(size_t)ordre[k]*npts + i*(npts/NI)];
+        /* +20 m : le niveau le plus bas peut etre a 0 m, sans logarithme */
+        z[(inv ? nk-1-k : k)*NI + i] = hauteurs ? v + 20.0 : v;
+        }
+    for (i=0; i < NI; i++) p0[i] = z[(inv ? nk-1 : 0)*NI + i] + (float)sg;
 
     for (lg=0; lg < 2; lg++)
       {
 #define F(v) (lg ? log(v) : (double)(v))
 #define Z(i,k) F(z[(k)*NI + (i)])
-      if (inv) VCoordPixels(x, y, L, H, 1.0f, yfin, (float)NI, ydeb, lg, z, p0, NI, nk);
-      else     VCoordPixels(x, y, L, H, 1.0f, ydeb, (float)NI, yfin, lg, z, p0, NI, nk);
+      if (inv) VCoordPixels(x, y, L, H, 1.0f, yfin, (float)NI, ydeb, lg, hauteurs, z, p0, NI, nk);
+      else     VCoordPixels(x, y, L, H, 1.0f, ydeb, (float)NI, yfin, lg, hauteurs, z, p0, NI, nk);
       for (j=0; j < H; j++)
         for (i=0; i < L; i++)
           {
@@ -158,7 +170,7 @@ static int TestPixels(float *pres, int npts, int nk)
           dx = x[j*L+i] - ix;
           psurf = F(p0[ix-1] + (p0[ix]-p0[ix-1])*dx);
           if (fabs(p - psurf) < 1.e-3) continue;
-          if (p > psurf)
+          if (sg*p > sg*psurf)
             {
             if (y[j*L+i] != 0.0f) statut = 1;
             continue;
@@ -171,9 +183,9 @@ static int TestPixels(float *pres, int npts, int nk)
           v1 = COL(iy-1); v2 = COL(iy);
           v = v1 + (v2-v1)*dy;
           bas = COL(inv ? nk-1 : 0); haut = COL(inv ? 0 : nk-1);
-          if (p > bas) p = bas;
-          if (p < haut) p = haut;
-          err = fabs(v - p) / (lg ? 1.0 : 100.0);
+          if (sg*p > sg*bas) p = bas;
+          if (sg*p < sg*haut) p = haut;
+          err = fabs(v - p) / (lg ? 1.0 : (hauteurs ? 10000.0 : 100.0));
           if (!(err <= errMax)) errMax = err;
           verifies++;
           }
@@ -185,13 +197,13 @@ static int TestPixels(float *pres, int npts, int nk)
   return statut;
 }
 
-static int TestHauteur(int iun, char *nomvar, int attendus, int aEffacer)
+static int TestFourni(int iun, char *source, int kind, char *nomvar, int attendus, int aEffacer)
 {
-  int cles[MAX_CLES], clesPX[MAX_CLES], ip1s[MAX_CLES], nk, k, ni, nj, npts = 0, absents, code, statut = 0;
-  float *px = NULL, *niveau;
+  int cles[MAX_CLES], clesFld[MAX_CLES], ip1s[MAX_CLES], nk, k, i, ni, nj, npts = 0, absents, code, statut = 0;
+  float *z = NULL, *niveau;
   _Prm p, q;
 
-  nk = Chercher(iun, nomvar, 21, cles);
+  nk = Chercher(iun, nomvar, kind, cles);
   if (nk == 0) return 1;
   for (k=0; k < nk; k++)
     {
@@ -201,35 +213,39 @@ static int TestHauteur(int iun, char *nomvar, int attendus, int aEffacer)
 
   if (aEffacer > 0)
     {
-    VCoordChercherPX(iun, p.datev, p.etiket, p.ip2, p.ip3, p.typvar, nk, ip1s, clesPX, &absents);
-    for (k=0; k < aEffacer; k++) c_fsteff(clesPX[k]);
+    VCoordChercher(iun, source, p.datev, p.etiket, p.ip2, p.ip3, p.typvar, nk, ip1s, clesFld, &absents);
+    for (k=0; k < aEffacer; k++) c_fsteff(clesFld[k]);
     }
 
-  code = VCoordChercherPX(iun, p.datev, p.etiket, p.ip2, p.ip3, p.typvar, nk, ip1s, clesPX, &absents);
-  printf("%s : PX absent pour %d des %d niveaux (attendu %d), code %d\n", nomvar, absents, nk, attendus, code);
-  if (absents != attendus || code != (attendus ? VC_PX_ABSENT : VC_OK)) return 1;
+  code = VCoordChercher(iun, source, p.datev, p.etiket, p.ip2, p.ip3, p.typvar, nk, ip1s, clesFld, &absents);
+  printf("%s : %s absent pour %d des %d niveaux (attendu %d), code %d\n", nomvar, source, absents, nk, attendus, code);
+  if (absents != attendus || code != (attendus ? VC_CHAMP_ABSENT : VC_OK)) return 1;
   if (code != VC_OK) return 0;
 
   for (k=0; k < nk; k++)
     {
-    LirePrm(clesPX[k], &q);
+    LirePrm(clesFld[k], &q);
     if (q.ip1 != ip1s[k]) statut = 1;
-    if (VCoordLireChamp(clesPX[k], &niveau, &ni, &nj) != VC_OK) return 1;
-    if (px == NULL)
+    if (VCoordLireChamp(clesFld[k], &niveau, &ni, &nj) != VC_OK) return 1;
+    if (z == NULL)
       {
       npts = ni*nj;
-      px = (float *) malloc((size_t)npts * nk * sizeof(float));
+      z = (float *) malloc((size_t)npts * nk * sizeof(float));
       }
-    memcpy(&px[(size_t)k*npts], niveau, npts * sizeof(float));
+    if (source[0] == 'G') for (i=0; i < npts; i++) niveau[i] *= 10.0f;
+    memcpy(&z[(size_t)k*npts], niveau, npts * sizeof(float));
     free(niveau);
     }
-  if (TestPixels(px, npts, nk) != 0) statut = 1;
-  free(px);
+  if (TestPixels(z, npts, nk, source[0] == 'G') != 0) statut = 1;
+  free(z);
   return statut;
 }
 
-static int TestPX(int iun, int kind)
+/* Compare a PX (hPa), ou a GZ (dam) pour les coordonnees de hauteur */
+static int TestCalcul(int iun, int kind)
 {
+  int hauteur = (kind == 21);
+  char *source = hauteur ? "GZ" : "PX";
   static char *vars[] = {"TT", "UU"};
   int v, k, i, nk, npts, ni, nj, nkpx, cle, code, cles[MAX_CLES], statut = 0;
   float *pres, *px;
@@ -242,33 +258,64 @@ static int TestPX(int iun, int kind)
     nk = Chercher(iun, vars[v], kind, cles);
     if (nk == 0) { printf("ERREUR: aucun niveau de %s\n", vars[v]); return 1; }
     code = Calculer(iun, cles, nk, kind, &pres, &npts, &vc);
-    if (code != VC_OK) { printf("ERREUR %d: %s\n", code, VCoordMessage(code, 0)); return 1; }
+    if (code != VC_OK) { printf("ERREUR %d: %s\n", code, VCoordMessage(code, kind == 21, 0)); return 1; }
 
     px = (float *) malloc((size_t)npts * sizeof(float));
     errMax = 0.0;
     for (k=0; k < nk; k++)
       {
       LirePrm(cles[k], &p);
-      cle = c_fstinf(iun, &ni, &nj, &nkpx, -1, " ", p.ip1, -1, -1, " ", "PX");
+      cle = c_fstinf(iun, &ni, &nj, &nkpx, -1, " ", p.ip1, -1, -1, " ", source);
       if (cle < 0 || ni*nj != npts || c_fstluk((void *)px, cle, &ni, &nj, &nkpx) < 0)
         {
-        printf("ERREUR: PX absent pour ip1=%d\n", p.ip1);
+        printf("ERREUR: %s absent pour ip1=%d\n", source, p.ip1);
         return 1;
         }
       for (i=0; i < npts; i++)
         {
-        err = fabs((double)pres[(size_t)k*npts + i] - px[i]);
+        err = fabs((double)pres[(size_t)k*npts + i] - (hauteur ? 10.0*px[i] : px[i]));
         if (!(err <= errMax)) errMax = err;
         }
       }
-    printf("Vcode %d, %s: %d niveaux, ecart maximal avec PX: %.5f hPa\n", vc.vcode, vars[v], nk, errMax);
-    if (!(errMax <= TOLERANCE)) statut = 1;
+    printf("Vcode %d, %s: %d niveaux, ecart maximal avec %s: %.5f %s\n", vc.vcode, vars[v], nk, source, errMax, hauteur ? "m" : "hPa");
+    if (!(errMax <= (hauteur ? TOLERANCE_M : TOLERANCE))) statut = 1;
     if (vc.grilleDifferente) { printf("ERREUR: avertissement inutile\n"); statut = 1; }
-    if (TestPixels(pres, npts, nk) != 0) statut = 1;
+    if (TestPixels(pres, npts, nk, hauteur) != 0) statut = 1;
     free(px);
     free(pres);
     VCoordLiberer(&vc);
     }
+  return statut;
+}
+
+/* ME et MELS n'ont pas toujours la date du champ. Une autre etiquette est refusee. */
+static int TestTopo(int iun, int sansMELS)
+{
+  int cles[MAX_CLES], n, i, code, ni, nj, cle, statut = 0;
+  float *ref, *refLS;
+  _VCoord vc;
+  _Prm p;
+
+  if (sansMELS)
+    {
+    n = Chercher(iun, "MELS", -1, cles);
+    if (n == 0) return 1;
+    for (i=0; i < n; i++) c_fsteff(cles[i]);
+    }
+  if (Chercher(iun, "TT", 21, cles) == 0) return 1;
+  LirePrm(cles[0], &p);
+  if (VCoordLire(&vc, iun, 21, p.grtyp[0], p.ig1, p.ig2) != VC_OK) return 1;
+
+  code = VCoordLireRef(&vc, iun, p.datev+4, p.etiket, p.ip2+6, p.ip3, "XX", &ref, &refLS, &ni, &nj, &cle);
+  printf("Autre date, %s MELS : code %d\n", sansMELS ? "sans" : "avec", code);
+  if (code != (sansMELS ? VC_REF_LS_ABSENTE : VC_OK)) statut = 1;
+  if (code == VC_OK && (ref == NULL || refLS == NULL)) statut = 1;
+  if (code == VC_OK) { free(ref); free(refLS); }
+
+  code = VCoordLireRef(&vc, iun, p.datev, "AUTRE", p.ip2, p.ip3, p.typvar, &ref, &refLS, &ni, &nj, &cle);
+  printf("Autre etiquette : code %d\n", code);
+  if (code != VC_REF_ABSENTE) statut = 1;
+  VCoordLiberer(&vc);
   return statut;
 }
 
@@ -303,18 +350,18 @@ int main(int argc, char **argv)
   kind = atoi(argv[3]);
   c_fstopl("REDUCTION32", 1, 0);   /* Comme dans xrec */
 
-  if (strcmp(argv[2], "px") == 0 || strcmp(argv[2], "grille") == 0)
+  if (strcmp(argv[2], "px") == 0 || strcmp(argv[2], "gz") == 0 || strcmp(argv[2], "grille") == 0)
     {
     if (c_fnom(&iun, source, "RND+OLD+R/O", 0) < 0 || c_fstouv(iun, "RND") < 0) return 1;
-    statut = argv[2][0] == 'p' ? TestPX(iun, kind) : TestGrille(iun, kind);
+    statut = strcmp(argv[2], "grille") == 0 ? TestGrille(iun, kind) : TestCalcul(iun, kind);
     c_fstfrm(iun);
     c_fclos(iun);
     if (c_fstopl("REDUCTION32", 0, 2) != 1) { printf("ERREUR: option REDUCTION32 non retablie\n"); statut = 1; }
     return statut;
     }
 
-  if (argc < 5) return 1;
-  attendu = atoi(argv[4]);
+  if (argc < 5 && strcmp(argv[2], "topo") != 0) return 1;
+  attendu = argc > 4 ? atoi(argv[4]) : 0;
   fd = mkstemp(copie);
   if (fd < 0) return 1;
   close(fd);
@@ -322,9 +369,14 @@ int main(int argc, char **argv)
   statut = 1;
   if (system(commande) == 0 && c_fnom(&iun, copie, "RND+OLD+R/W", 0) >= 0 && c_fstouv(iun, "RND") >= 0)
     {
-    if (strcmp(argv[2], "hauteur") == 0)
+    if (strcmp(argv[2], "fourni") == 0)
       {
-      statut = TestHauteur(iun, argv[3], attendu, argc > 5 ? atoi(argv[5]) : 0);
+      if (argc > 6) statut = TestFourni(iun, argv[3], atoi(argv[4]), argv[5], atoi(argv[6]), argc > 7 ? atoi(argv[7]) : 0);
+      goto fin;
+      }
+    if (strcmp(argv[2], "topo") == 0)
+      {
+      statut = TestTopo(iun, strcmp(argv[3], "MELS") == 0);
       goto fin;
       }
     for (i=5; i < argc; i++)
@@ -337,12 +389,12 @@ int main(int argc, char **argv)
     n = Chercher(iun, "TT", kind, cles);
     if (attendu == VC_OK)
       {
-      statut = TestPX(iun, kind);
+      statut = TestCalcul(iun, kind);
       }
     else if (n > 0)
       {
       code = Calculer(iun, cles, n, kind, &pres, &npts, &vc);
-      printf("Code %d (attendu %d)\n%s\n", code, attendu, VCoordMessage(code, 0));
+      printf("Code %d (attendu %d)\n%s\n", code, attendu, VCoordMessage(code, kind == 21, 0));
       statut = (code == attendu) ? 0 : 1;
       free(pres);
       VCoordLiberer(&vc);

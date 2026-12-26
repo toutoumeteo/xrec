@@ -74,7 +74,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
    float *localfld=NULL;
    _Champ *champ=NULL;
    int selectedVertCoord;
-   float *x=NULL, *y=NULL, *z=NULL, *p0Coupe=NULL;
+   float *x=NULL, *y=NULL, *z=NULL, *surfCoupe=NULL;
 
    if (!CoupeMgrGetStatutCoupe())
       return;
@@ -156,13 +156,13 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
        valMax /= champ->facteur;
        }
 
-   if (CoupePresActive(champ))
+   if (CoupeVCoordActive(champ))
       {
-      p0Coupe = (float *) malloc(champ->coupe.niCoupe * sizeof(float));
-      z = CoupePresCalculer(champ, p0Coupe);
+      surfCoupe = (float *) malloc(champ->coupe.niCoupe * sizeof(float));
+      z = CoupeVCoordCalculer(champ, surfCoupe);
       if (z == NULL)
         {
-        free(p0Coupe);
+        free(surfCoupe);
         xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
         xc.statuts[AXE_Y] = FALSE;
         return;
@@ -172,10 +172,10 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
    sensEchelle = CoupeMgrGetSensEchelle();
 
    /* Le premier niveau doit etre au bas de la fenetre (voir DefinirFenetreGrille).
-      Les niveaux sont ranges du plus grand au plus petit : en pression, le
-      premier est la surface, sauf pour les hauteurs ou c'est le sommet. */
+      Les niveaux sont ranges du plus grand au plus petit, mais le premier peut
+      avoir la plus petite pression ou la plus petite hauteur. */
    inverser = (sensEchelle == CROISSANTE);
-   if (CoupePresActive(champ) && champ->coordonneeVerticale == HYBRIDE_HAUTEUR) inverser = !inverser;
+   if (z != NULL && z[0] < z[(champ->coupe.njCoupe-1)*champ->coupe.niCoupe]) inverser = !inverser;
 
    if (inverser)
       {
@@ -203,7 +203,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
         niveaux[i] = champ->coupe.niveauxCoupe[champ->coupe.nbNiveauxCoupe-i-1];
         }
 
-      switch (CoupePresActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
+      switch (CoupeVCoordActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
         {
         case SIGMA:
         case HYBRIDE:
@@ -215,6 +215,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
           break;
 
           case PRES_VCOORD:
+          case HEIGHT_VCOORD:
           c_wglssp(xdebut, ydebut, xfin, yfin, viewp.vi1, viewp.vj1, viewp.vi2, viewp.vj2, transformationFenetre);
           c_xsetxy(5, NULL, champ->coupe.niCoupe, z, champ->coupe.njCoupe);
           break;
@@ -229,7 +230,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
       }
    else  /*Echelle decroissante */
       {
-      switch (CoupePresActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
+      switch (CoupeVCoordActive(champ) ? HYBRIDE : champ->coordonneeVerticale)
         {
         case SIGMA:
         case HYBRIDE:
@@ -246,6 +247,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
           break;
 
           case PRES_VCOORD:
+          case HEIGHT_VCOORD:
           niveaux = (float *) calloc( champ->coupe.nbNiveauxCoupe, sizeof(float));
           for (i=0; i < champ->coupe.nbNiveauxCoupe; i++)
             {
@@ -298,7 +300,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
         xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
         if (NULL != niveaux) free(niveaux);
         free(z);
-        free(p0Coupe);
+        free(surfCoupe);
         return;
         }
       }
@@ -313,7 +315,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
         xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
         if (NULL != niveaux) free(niveaux);
         free(z);
-        free(p0Coupe);
+        free(surfCoupe);
         return;
         }
       }
@@ -326,12 +328,12 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
       c_wglrfi(0, 0, largeurFenetre, hauteurFenetre);
       c_wglssp(xdebut, ydebut, xfin, yfin, idebut, jdebut, ifin, jfin, transformationFenetre);
 
-      if (CoupePresActive(champ))
+      if (CoupeVCoordActive(champ))
         {
         x = (float *) malloc(largeur*hauteur*sizeof(float));
         y = (float *) malloc(largeur*hauteur*sizeof(float));
         VCoordPixels(x, y, largeur, hauteur, xdebut, ydebut, xfin, yfin, transformationFenetre != 1,
-                     z, p0Coupe, champ->coupe.niCoupe, champ->coupe.njCoupe);
+                     selectedVertCoord == HEIGHT_VCOORD, z, surfCoupe, champ->coupe.niCoupe, champ->coupe.njCoupe);
         c_wglpfton32_x(localfld, x, y, champ->coupe.niCoupe, champ->coupe.njCoupe, champ->intervalles,
                   champ->nbIntervalles,
                   champ->facteur, valMin*champ->facteur, valMax*champ->facteur,
@@ -364,7 +366,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
          xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
          if (NULL != niveaux) free(niveaux);
          free(z);
-         free(p0Coupe);
+         free(surfCoupe);
          return;
          }
       }
@@ -377,7 +379,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
          xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
          if (NULL != niveaux) free(niveaux);
          free(z);
-         free(p0Coupe);
+         free(surfCoupe);
          return;
          }
       }
@@ -412,7 +414,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
          xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
          if (NULL != niveaux) free(niveaux);
          free(z);
-         free(p0Coupe);
+         free(surfCoupe);
          return;
          }
       }
@@ -475,7 +477,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
          xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
          if (NULL != niveaux) free(niveaux);
          free(z);
-         free(p0Coupe);
+         free(surfCoupe);
          return;
          }
       }
@@ -530,7 +532,7 @@ void AfficherCoupe(int indChamp, float *fld, float *uu, float *vv, float *uut, f
       }
 
   free(z);
-  free(p0Coupe);
+  free(surfCoupe);
   xc.statuts[AXE_Y] = FALSE;
   xc.statuts[EN_TRAIN_DE_DESSINER] = FALSE;
   UnSetCurseur(fenetreCoupe);
@@ -818,32 +820,52 @@ void AfficherSerie(int indChamp, float *fld, float *uut, float *uun, float *ww, 
 ******************************************************************************
 **/
 
-/* Trace le relief d'une coupe en pression, de P0 au bas de l'axe. Sans P0, efface
-   ce qui est sous le niveau le plus bas plutot que d'y suggerer un relief. */
-static void AfficherTopoPression(_Champ *champ)
+/* Trace le relief d'une coupe en pression ou en hauteur, de la surface au bas de
+   l'axe. Si la surface n'est pas connue, efface ce qui est sous le niveau le plus
+   bas plutot que d'y suggerer un relief. */
+static void AfficherTopoVCoord(_Champ *champ)
 {
-    int i;
-    float poly[5][2], bas = champ->coupe.niveauPresMax;
-    float *p0 = (float *) malloc(champ->coupe.niCoupe * sizeof(float));
-    float *pres = NULL;
+    int i, j, n = 1;
+    float x1, x2, s1, s2;
+    float poly[5][2], bas = champ->coupe.niveauVCoordMax;
+    float valMin, valMax, nivMin, nivMax;
+    float *surf = (float *) malloc(champ->coupe.niCoupe * sizeof(float));
+    float *z = NULL;
 
-    if (p0 != NULL) pres = CoupePresCalculer(champ, p0);
-    if (pres != NULL)
+    if (GetSelectedVertCoord() == HEIGHT_VCOORD)
+        {
+        CoupeMgrGetLimites(&valMin, &valMax, &nivMin, &nivMax);
+        bas = nivMin;
+
+        /* Pres du niveau de la mer, une pente est loin d'etre droite en echelle
+           log : on la suit par segments, comme VCoordPixels. */
+        if (c_wglgmod() != 1) n = 50;
+        }
+
+    if (surf != NULL) z = CoupeVCoordCalculer(champ, surf);
+    if (z != NULL)
         {
         c_wglsetw(fenetreCoupe);
-        c_wglcol(CoupePresReliefConnu(champ) ? xc.attributs[TOPOG].indCouleurFore : xc.attributs[0].indCouleurBack);
+        c_wglcol(CoupeVCoordReliefConnu(champ) ? xc.attributs[TOPOG].indCouleurFore : xc.attributs[0].indCouleurBack);
         for (i=0; i < champ->coupe.niCoupe - 1; i++)
             {
-            poly[0][0] = (float) (i+1);  poly[0][1] = bas;
-            poly[1][0] = (float) (i+2);  poly[1][1] = bas;
-            poly[2][0] = (float) (i+2);  poly[2][1] = p0[i+1];
-            poly[3][0] = (float) (i+1);  poly[3][1] = p0[i];
-            poly[4][0] = (float) (i+1);  poly[4][1] = bas;
-            c_wglpfx(5,poly);
+            for (j=0; j < n; j++)
+                {
+                x1 = (float)j / n;
+                x2 = (float)(j+1) / n;
+                s1 = surf[i] + x1*(surf[i+1]-surf[i]);
+                s2 = surf[i] + x2*(surf[i+1]-surf[i]);
+                poly[0][0] = (float) (i+1) + x1;  poly[0][1] = bas;
+                poly[1][0] = (float) (i+1) + x2;  poly[1][1] = bas;
+                poly[2][0] = (float) (i+1) + x2;  poly[2][1] = s2;
+                poly[3][0] = (float) (i+1) + x1;  poly[3][1] = s1;
+                poly[4][0] = (float) (i+1) + x1;  poly[4][1] = bas;
+                c_wglpfx(5,poly);
+                }
             }
         }
-    free(pres);
-    free(p0);
+    free(z);
+    free(surf);
 }
 
 void AfficherTopo()
@@ -860,9 +882,9 @@ void AfficherTopo()
     valtoggle = CoupeMgrGetToggleTopo();
     selectedVertCoord = GetSelectedVertCoord();
 
-    if (CoupePresActive(champ))
+    if (CoupeVCoordActive(champ))
       {
-      AfficherTopoPression(champ);
+      AfficherTopoVCoord(champ);
       return;
       }
 

@@ -6,8 +6,10 @@
 
 #define KIND_SIGMA    1   /* sigma, eta et hybride normalise */
 #define KIND_HYBRIDE  5
+#define KIND_HAUTEUR 21   /* hybride en hauteur, 21xxx */
 
-static char *messages[][2] = {
+/* Messages pour l'affichage en pression, selon le code */
+static char *messagesPression[][2] = {
   {"", ""},
 
   {"Le calcul de la pression n'est pas disponible\npour cette coordonnee verticale.",
@@ -50,12 +52,54 @@ static char *messages[][2] = {
    "file, make sure it includes PX."}
 };
 
-char *VCoordMessage(int code, int langue)
+/* Les memes, pour l'affichage en hauteur */
+static char *messagesHauteur[][2] = {
+  {"", ""},
+
+  {"L'affichage en hauteur n'est pas disponible\npour cette coordonnee verticale.",
+   "Height display is not available\nfor this vertical coordinate."},
+
+  {"Impossible de calculer la hauteur :\naucun descripteur vertical utilisable dans le fichier.\n\n"
+   "Si vous avez cree un fichier partiel, assurez-vous\nde ne pas avoir oublie l'enregistrement !!",
+   "Cannot compute height:\nno usable vertical descriptor in the file.\n\n"
+   "If you created a partial file, make sure\nyou did not forget the !! record"},
+
+  {"Impossible de calculer la hauteur :\ntopographie (ME) absente.\n\n"
+   "Si vous avez cree un fichier partiel,\nassurez-vous d'y avoir inclus ME.",
+   "Cannot compute height:\ntopography (ME) not found.\n\n"
+   "If you created a partial file,\nmake sure it includes ME."},
+
+  {"Impossible de calculer la hauteur :\nchamp MELS absent (coordonnee SLEVE).\n\n"
+   "Si vous avez cree un fichier partiel,\nassurez-vous d'y avoir inclus MELS.",
+   "Cannot compute height:\nMELS field not found (SLEVE coordinate).\n\n"
+   "If you created a partial file,\nmake sure it includes MELS."},
+
+  {"Impossible de calculer la hauteur :\ndes niveaux du champ sont absents\ndu descripteur vertical (!!).",
+   "Cannot compute height:\nsome levels of the field are missing\nfrom the vertical descriptor (!!)."},
+
+  {"Impossible d'afficher en hauteur :\nerreur de lecture ou manque de memoire.",
+   "Cannot display in height:\nread error or not enough memory."},
+
+  {"Attention : le descripteur vertical (!!) du fichier\nn'est pas associe a la grille de ce champ.\n\n"
+   "La hauteur est calculee avec ce descripteur.\nVerifiez que c'est le bon.",
+   "Warning: the vertical descriptor (!!) in the file\nis not linked to the grid of this field.\n\n"
+   "Height is computed with this descriptor.\nPlease check that it is the right one."},
+
+  /* Avec le nombre de niveaux sans GZ, le nombre de niveaux et le nom du champ */
+  {"Impossible d'afficher en hauteur :\nGZ est absent pour %d des %d niveaux de %s.\n\n"
+   "Avec cette coordonnee de pression, la hauteur\nest lue dans le champ GZ. Si vous avez cree un\n"
+   "fichier partiel, assurez-vous d'y avoir inclus GZ.",
+   "Cannot display in height:\nGZ is missing for %d of the %d levels of %s.\n\n"
+   "With this pressure coordinate, height is read\nfrom the GZ field. If you created a partial\n"
+   "file, make sure it includes GZ."}
+};
+
+char *VCoordMessage(int code, int hauteur, int langue)
 {
-  int nbMessages = sizeof(messages) / sizeof(messages[0]);
+  int nbMessages = sizeof(messagesPression) / sizeof(messagesPression[0]);
 
   if (code < 0 || code >= nbMessages) code = VC_ERREUR_LECTURE;
-  return messages[code][langue == 0 ? 0 : 1];
+  return (hauteur ? messagesHauteur : messagesPression)[code][langue == 0 ? 0 : 1];
 }
 
 void VCoordLiberer(_VCoord *vc)
@@ -82,7 +126,7 @@ static int LireDescripteur(_VCoord *vc, int iun, int kind, char grtyp, int ig1, 
 
   memset(vc, 0, sizeof(_VCoord));
 
-  if (kind != KIND_SIGMA && kind != KIND_HYBRIDE) return VC_KIND_NON_SUPPORTE;
+  if (kind != KIND_SIGMA && kind != KIND_HYBRIDE && kind != KIND_HAUTEUR) return VC_KIND_NON_SUPPORTE;
 
   /* Le !! associe a la grille du champ, s'il y en a un. */
   if (grilleLiee)
@@ -118,8 +162,9 @@ static int LireDescripteur(_VCoord *vc, int iun, int kind, char grtyp, int ig1, 
     vc->refLS[0] = '\0';
     }
 
-  /* Les coordonnees dont la reference n'est pas P0 donnent des hauteurs. */
-  if (strncmp(vc->ref, "P0", 2) != 0)
+  /* La reference est P0 (pression) ou ME (hauteur). */
+  vc->hauteur = (kind == KIND_HAUTEUR);
+  if (strncmp(vc->ref, vc->hauteur ? "ME" : "P0", 2) != 0)
     {
     VCoordLiberer(vc);
     return VC_KIND_NON_SUPPORTE;
@@ -176,80 +221,100 @@ static int LireChamp(int iun, int datev, char *etiket, int ip2, int ip3, char *t
   return VCoordLireChamp(cle, fld, ni, nj);
 }
 
-int VCoordChercherPX(int iun, int datev, char *etiket, int ip2, int ip3, char *typvar,
-                     int nk, int *ip1s, int *cles, int *nbAbsents)
+int VCoordChercher(int iun, char *nomvar, int datev, char *etiket, int ip2, int ip3, char *typvar,
+                   int nk, int *ip1s, int *cles, int *nbAbsents)
 {
-  int k, ni, nj, nkpx;
+  int k, ni, nj, nkFld;
 
   *nbAbsents = 0;
   for (k=0; k < nk; k++)
     {
-    cles[k] = c_fstinf(iun, &ni, &nj, &nkpx, datev, etiket, ip1s[k], ip2, ip3, typvar, "PX");
+    cles[k] = c_fstinf(iun, &ni, &nj, &nkFld, datev, etiket, ip1s[k], ip2, ip3, typvar, nomvar);
     if (cles[k] < 0) (*nbAbsents)++;
     }
-  return *nbAbsents == 0 ? VC_OK : VC_PX_ABSENT;
+  return *nbAbsents == 0 ? VC_OK : VC_CHAMP_ABSENT;
 }
 
 int VCoordLireRef(_VCoord *vc, int iun, int datev, char *etiket, int ip2, int ip3, char *typvar,
-                  float **p0, float **p0ls, int *ni, int *nj, int *cleP0)
+                  float **ref, float **refLS, int *ni, int *nj, int *cleRef)
 {
-  int code, niLS, njLS, cleLS;
+  int code, niLS, njLS, nk, cleLS, bidon;
+  char typvarRef[3] = "  ", nomvar[5] = "    ", etiketRef[13] = "            ", grtyp[2] = " ";
 
-  *p0ls = NULL;
-  code = LireChamp(iun, datev, etiket, ip2, ip3, typvar, vc->ref, p0, ni, nj, cleP0, VC_REF_ABSENTE);
+  *refLS = NULL;
+  code = LireChamp(iun, datev, etiket, ip2, ip3, typvar, vc->ref, ref, ni, nj, cleRef, VC_REF_ABSENTE);
+
+  /* La topographie ne change pas avec le temps : elle peut n'etre ecrite qu'une
+     fois, avec la date et le type de l'analyse. */
+  if (code == VC_REF_ABSENTE && vc->hauteur)
+    {
+    code = LireChamp(iun, -1, etiket, -1, -1, " ", vc->ref, ref, ni, nj, cleRef, VC_REF_ABSENTE);
+    }
   if (code != VC_OK || vc->refLS[0] == '\0') return code;
 
-  code = LireChamp(iun, datev, etiket, ip2, ip3, typvar, vc->refLS, p0ls, &niLS, &njLS, &cleLS, VC_REF_LS_ABSENTE);
+  /* La reference de grande echelle doit accompagner celle qu'on vient de lire. */
+  if (c_fstprm(*cleRef, &bidon, &bidon, &bidon, ni, nj, &nk, &bidon, &bidon, &bidon, &ip2, &ip3,
+               typvarRef, nomvar, etiketRef, grtyp, &bidon, &bidon, &bidon, &bidon,
+               &bidon, &bidon, &bidon, &bidon, &datev, &bidon, &bidon) < 0) code = VC_ERREUR_LECTURE;
+  if (code == VC_OK)
+    {
+    code = LireChamp(iun, datev, etiketRef, ip2, ip3, typvarRef, vc->refLS, refLS, &niLS, &njLS, &cleLS, VC_REF_LS_ABSENTE);
+    }
   if (code == VC_OK && (niLS != *ni || njLS != *nj)) code = VC_ERREUR_LECTURE;
 
   if (code != VC_OK)
     {
-    free(*p0);
-    free(*p0ls);
-    *p0 = NULL;
-    *p0ls = NULL;
+    free(*ref);
+    free(*refLS);
+    *ref = NULL;
+    *refLS = NULL;
     }
   return code;
 }
 
-int VCoordPressions(_VCoord *vc, int npts, int nk, int *ip1s, float *p0, float *p0ls, float *pres)
+int VCoordNiveaux(_VCoord *vc, int npts, int nk, int *ip1s, float *ref, float *refLS, float *z)
 {
   int ier;
   size_t i, n = (size_t)npts * nk;
-  float *refPa, *refLSPa = NULL;
+  float *refVgrid, *refLSVgrid = NULL;
+  float facteur = vc->hauteur ? 1.0f : 100.0f;   /* vgrid utilise des Pa et des m */
 
-  if (vc->refLS[0] != '\0' && p0ls == NULL) return VC_REF_LS_ABSENTE;
+  if (vc->refLS[0] != '\0' && refLS == NULL) return VC_REF_LS_ABSENTE;
 
-  refPa = (float *) malloc(2 * (size_t)npts * sizeof(float));
-  if (refPa == NULL) return VC_ERREUR_LECTURE;
+  refVgrid = (float *) malloc(2 * (size_t)npts * sizeof(float));
+  if (refVgrid == NULL) return VC_ERREUR_LECTURE;
 
-  for (i=0; i < (size_t)npts; i++) refPa[i] = p0[i] * 100.0f;
+  for (i=0; i < (size_t)npts; i++) refVgrid[i] = ref[i] * facteur;
 
   if (vc->refLS[0] != '\0')
     {
-    refLSPa = refPa + npts;
-    for (i=0; i < (size_t)npts; i++) refLSPa[i] = p0ls[i] * 100.0f;
-    ier = Cvgd_levels_2ref(vc->vgd, npts, 1, nk, ip1s, pres, refPa, refLSPa, 0);
+    refLSVgrid = refVgrid + npts;
+    for (i=0; i < (size_t)npts; i++) refLSVgrid[i] = refLS[i] * facteur;
+    ier = Cvgd_levels_2ref(vc->vgd, npts, 1, nk, ip1s, z, refVgrid, refLSVgrid, 0);
     }
   else
     {
-    ier = Cvgd_levels(vc->vgd, npts, 1, nk, ip1s, pres, refPa, 0);
+    ier = Cvgd_levels(vc->vgd, npts, 1, nk, ip1s, z, refVgrid, 0);
     }
-  free(refPa);
+  free(refVgrid);
 
   if (ier != VGD_OK) return VC_NIVEAU_INCONNU;
 
-  for (i=0; i < n; i++) pres[i] *= 0.01f;
+  if (!vc->hauteur)
+    {
+    for (i=0; i < n; i++) z[i] *= 0.01f;
+    }
   return VC_OK;
 }
 
 void VCoordPixels(float *x, float *y, int largeur, int hauteur, float xdeb, float ydeb, float xfin, float yfin,
-                  int logarithmique, float *pres, float *p0, int ni, int nk)
+                  int logarithmique, int hauteurs, float *z, float *surf, int ni, int nk)
 {
   int i, j, k, ix, haut, bas, sens;
   float dx, xx, psurf, p, frac;
-  float y1 = logarithmique ? logf(ydeb) : ydeb;
-  float y2 = logarithmique ? logf(yfin) : yfin;
+  float s = hauteurs ? -1.0f : 1.0f;   /* pour que p diminue toujours en montant */
+  float y1 = s * (logarithmique ? logf(ydeb) : ydeb);
+  float y2 = s * (logarithmique ? logf(yfin) : yfin);
   float *col = (float *) malloc(nk * sizeof(float));
 
   if (col == NULL)
@@ -260,7 +325,7 @@ void VCoordPixels(float *x, float *y, int largeur, int hauteur, float xdeb, floa
     }
 
   /* bas et haut : premier et dernier niveau en montant dans l'atmosphere */
-  bas  = (pres[0] >= pres[(size_t)(nk-1)*ni]) ? 0 : nk-1;
+  bas  = (s*z[0] >= s*z[(size_t)(nk-1)*ni]) ? 0 : nk-1;
   haut = nk-1 - bas;
   sens = (bas == 0) ? 1 : -1;
 
@@ -271,12 +336,12 @@ void VCoordPixels(float *x, float *y, int largeur, int hauteur, float xdeb, floa
     ix = ix < 1 ? 1 : (ix > ni-1 ? ni-1 : ix);
     dx = xx - ix;
 
-    psurf = p0[ix-1] + (p0[ix]-p0[ix-1])*dx;
-    if (logarithmique) psurf = logf(psurf);
+    psurf = surf[ix-1] + (surf[ix]-surf[ix-1])*dx;
+    psurf = s * (logarithmique ? logf(psurf) : psurf);
     for (k=0; k < nk; k++)
       {
-      col[k] = pres[(size_t)k*ni + ix-1] + (pres[(size_t)k*ni + ix] - pres[(size_t)k*ni + ix-1])*dx;
-      if (logarithmique) col[k] = logf(col[k]);
+      col[k] = z[(size_t)k*ni + ix-1] + (z[(size_t)k*ni + ix] - z[(size_t)k*ni + ix-1])*dx;
+      col[k] = s * (logarithmique ? logf(col[k]) : col[k]);
       }
 
     k = bas;
