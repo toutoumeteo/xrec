@@ -1112,7 +1112,7 @@ void AfficherLegendeSupProfil(float xx, float yy, float xmin, float ymin, float 
    static char *Mois[] = {"bid", "Jan", "Fev", "Mars", "Avr", "Mai", "Juin", "Juil", "Aout", "Sep", "Oct", "Nov", "Dec"};
    static char *Month[] = {"bid", "Jan", "Feb", "Mar", "Apr", "May", "June", "July", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
-   char dateMess[16];
+   char dateMess[32];
    char mo[4];
    char **leMois;
    
