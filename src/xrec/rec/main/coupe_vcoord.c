@@ -14,15 +14,22 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include <xinit.h>
 #include <rmn.h>
+#include <wgl.h>
 #include <rec.h>
 #include <rec_functions.h>
 #include <vcoord.h>
 
 extern int echelle;
+extern _XContour xc;
+extern Widget pcpStop;
 
 #define HAUTEUR_MIN_LOG 10.0f   /* m */
+
+#define LECTURE_ANNULEE  -1     /* Bouton STOP ; s'ajoute aux codes de vcoord.h */
+#define DELAI_PROGRESSION 0.3   /* Une lecture plus courte (s) n'affiche pas de barre */
 
 struct _CoupeVCoord
 {
@@ -108,6 +115,70 @@ static void LimiterALaSurface(_Champ *champ, struct _CoupeVCoord *cv)
   else                            cv->zMax = surfMax;
 }
 
+static double Maintenant()
+{
+  struct timeval t;
+
+  gettimeofday(&t, NULL);
+  return t.tv_sec + 1.0e-6 * t.tv_usec;
+}
+
+/* Etat de l'affichage pendant la lecture de PX ou de GZ */
+typedef struct
+{
+  double debut;
+  int cadreTrace;
+  int fenetre;                /* A retablir a la fin */
+  int enTrainDeDessiner;      /* Idem */
+} _Progression;
+
+/* c_wglanul traite tous les evenements en attente. Jusqu'a TerminerProgression,
+   seuls les boutons STOP repondent : un autre bouton pourrait liberer le champ ou
+   les niveaux en cours de lecture. */
+static void DebuterProgression(_Progression *prog)
+{
+  int fenetreCoupe, largeur, hauteur;
+
+  prog->debut = Maintenant();
+  prog->cadreTrace = 0;
+  prog->fenetre = c_wglgacw();
+  prog->enTrainDeDessiner = xc.statuts[EN_TRAIN_DE_DESSINER];
+
+  XtAddGrab(xc.stop, True, False);
+  if (pcpStop != NULL) XtAddGrab(pcpStop, False, False);
+  xc.statuts[EN_TRAIN_DE_DESSINER] = TRUE;   /* Aucun trace ne doit commencer */
+  xc.annulationDemandee = FALSE;
+  AfficherBoutonAnnulation();
+
+  CoupeMgrGetFenetreCoupeID(&fenetreCoupe);
+  if (fenetreCoupe)
+    {
+    c_wglsetw(fenetreCoupe);
+    c_wglgwz(&largeur, &hauteur);
+    c_wglcmi(0, 0, largeur-1, hauteur-1);
+    }
+}
+
+/* k+1 niveaux sont lus. Retourne vrai si l'usager a demande d'arreter. */
+static int MontrerProgression(_Progression *prog, char *texte, int k, int nk)
+{
+  if (prog->cadreTrace || Maintenant() - prog->debut > DELAI_PROGRESSION)
+    {
+    FldMgrMessageProgression(texte, k, nk, !prog->cadreTrace);
+    prog->cadreTrace = 1;
+    }
+  return c_wglanul();
+}
+
+static void TerminerProgression(_Progression *prog)
+{
+  if (prog->fenetre > 0) c_wglsetw(prog->fenetre);   /* Traite aussi les evenements */
+  EnleverBoutonAnnulation();
+  xc.annulationDemandee = FALSE;   /* Sinon la coupe ne serait pas redessinee */
+  xc.statuts[EN_TRAIN_DE_DESSINER] = prog->enTrainDeDessiner;
+  XtRemoveGrab(xc.stop);   /* Et ceux ajoutes apres lui */
+}
+
 /* La pression n'est pas calculable en coordonnee de hauteur, ni la hauteur en
    coordonnee de pression, mais le modele peut les avoir ecrites dans PX et GZ.
    Il les faut pour tous les niveaux du champ. */
@@ -119,6 +190,10 @@ static int LireNiveaux(_Champ *champ, struct _CoupeVCoord *cv)
   int *cles;
   size_t i;
   float zmin, zmax, *fld;
+  char texte[80];
+  char *lecture[2][2] = {{"Lecture de PX pour afficher %s en pression", "Lecture de GZ pour afficher %s en hauteur"},
+                         {"Reading PX to display %s in pressure", "Reading GZ to display %s in height"}};
+  _Progression prog;
 
   cles = (int *) malloc(cv->nk * sizeof(int));
   if (cles == NULL) return VC_ERREUR_LECTURE;
@@ -131,6 +206,14 @@ static int LireNiveaux(_Champ *champ, struct _CoupeVCoord *cv)
     if (cv->z == NULL) code = VC_ERREUR_LECTURE;
     }
 
+  if (code != VC_OK)
+    {
+    free(cles);
+    return code;
+    }
+
+  snprintf(texte, sizeof(texte), lecture[c_getulng() == 0 ? 0 : 1][hauteur], champ->nomvar);
+  DebuterProgression(&prog);
   for (k=0; k < cv->nk && code == VC_OK; k++)
     {
     code = VCoordLireChamp(cles[k], &fld, &ni, &nj);
@@ -146,7 +229,10 @@ static int LireNiveaux(_Champ *champ, struct _CoupeVCoord *cv)
     f77name(aminmax)(&zmin, &zmax, &cv->z[(size_t)k*npts], &npts, &un);
     if (k == 0 || zmin < cv->zMin) cv->zMin = zmin;
     if (k == 0 || zmax > cv->zMax) cv->zMax = zmax;
+
+    if (MontrerProgression(&prog, texte, k, cv->nk) && code == VC_OK) code = LECTURE_ANNULEE;
     }
+  TerminerProgression(&prog);
   free(cles);
   if (code != VC_OK) return code;
 
@@ -259,7 +345,8 @@ void CoupeVCoordLimiterLog(float *zMin)
 }
 
 /* Prepare le calcul pour tous les champs de la coupe. S'il est impossible,
-   avertit l'usager et revient a la coordonnee native. */
+   avertit l'usager et revient a la coordonnee native. Y revient aussi, sans
+   avertissement, si l'usager arrete la lecture. */
 void CoupeVCoordVerifier()
 {
   int n, code = VC_OK, avertir = 0;
@@ -301,7 +388,12 @@ void CoupeVCoordVerifier()
     code = champ->coupe.vcoord->code;
     }
 
-  if (code != VC_OK)
+  if (code == LECTURE_ANNULEE)
+    {
+    CoupeVCoordLiberer(champ);   /* Pour tout relire a la prochaine demande */
+    PcpForcerCoordNative();
+    }
+  else if (code != VC_OK)
     {
     PcpForcerCoordNative();
     if (code == VC_CHAMP_ABSENT)

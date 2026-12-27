@@ -236,6 +236,7 @@ int  FldMgrLoadTimeAnimationSeq();
 int  FldMgrLoadVerticalXSection();
 void FldMgrLoad_HY(int indChamp);
 void FldMgrMessageChargementFichiers(char texte[], int i, int n);
+void FldMgrMessageProgression(char texte[], int i, int n, int nouveauCadre);
 int  FldMgrPreparerCoupe(_Champ *champ, float *rx1, float *ry1, float *rx2, float *ry2);
 int  FldMgrPreparerSerie(_Champ *champ, float *rx1, float *ry1, float *rx2, float *ry2);
 int  FldMgrPreparerTopo();

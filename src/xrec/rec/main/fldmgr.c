@@ -1151,6 +1151,16 @@ int FldMgrLoadVerticalXSection()
 
 void FldMgrMessageChargementFichiers(char texte[], int i, int n)
 {
+  FldMgrMessageProgression(texte, i, n, i == 0);
+  }
+
+/* -------------------------------------------------------------------------------------------------- */
+
+/* Barre de progression dans la fenetre courante : i+1 enregistrements lus sur n.
+   nouveauCadre doit etre vrai au premier appel, qui trace le cadre a la largeur
+   de texte. */
+void FldMgrMessageProgression(char texte[], int i, int n, int nouveauCadre)
+{
   char tmptexte[128];
   int largeurFenetre, hauteurFenetre;
   int largeurRectangle, hauteurRectangle, largeurTexte, hauteurTexte;
@@ -1176,7 +1186,7 @@ void FldMgrMessageChargementFichiers(char texte[], int i, int n)
 
   c_wgllwi(2);
 
-  if (i==0)
+  if (nouveauCadre)
       {
       c_wglcol(NOIR);
       c_wglrfi(idebut-15, jdebut-15, ifin+15, jfin+15);
